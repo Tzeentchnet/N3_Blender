@@ -17,7 +17,94 @@ Map import remains supported and regression-tested at the 0.13.0 baseline.
 Potential map work is preserved as a deferred backlog rather than mixed into
 the animation milestone. See [the project roadmap](docs/ROADMAP.md) for the
 animation, attachment, validation, and future map gates, and
-[the work queue](TODO.md) for the prioritized implementation checklist.
+[the repository work queue](https://github.com/Tzeentchnet/N3_Blender/blob/main/TODO.md)
+for the prioritized implementation checklist.
+
+The shipped evidence records explain the limits and next experiments for
+[runtime animation](docs/RUNTIME-ANIMATION.md),
+[root motion](docs/ROOT-MOTION.md), and
+[attachment binding](docs/ATTACHMENT-EVIDENCE.md).
+[Signal and clip evidence](docs/FORMATS.md#animation-types-signals-and-notify-status)
+is summarized in the format notes; the roadmap has the completed/partial/blocked
+matrix. None of these records proves runtime identities or enables a writer.
+
+## Foundation candidate
+
+The manifest identifies `0.14.1` as an ungated candidate, not a completed
+release. Static checks find eight import operators and zero exports; no native
+writer exists and the recomp receipt consumer is `false`. The historical
+`0.14.0` Blender results below do not satisfy the candidate's required Blender
+5.2.2 source, save/reopen, archive-build, or isolated-install gates, which
+have not been run for this candidate.
+
+The source checkout contains the version-1 aggregate character snapshot
+`docs\snapshots\character-animation-0.14.0.json` (SHA-256
+`dfebfcd60b38d090b6cca0d36ffc8286712714d3be0ceacc308946563b28240a`).
+Two private `--check` runs matched it byte-for-byte; they cover 36 character
+package pairs, 3,121 candidates, and 67 unique animation payloads, not the
+complete release corpus. The reproducible commands, counts, padding, pin,
+and limitations are in [the release procedure](docs/RELEASE.md) and
+[format notes](docs/FORMATS.md). The report tools and snapshot are in the
+source checkout, not the extension ZIP.
+
+The original snapshot comparison used recomp HEAD
+`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`; closeout checks use
+`74897d56dfc9ed853a752a4ffd853040d63526a4` with uncommitted integration
+changes in both checkouts. These identify observed base commits, not clean
+release-pinned inputs. CI is configured for synthetic Python and packaging
+checks only, without Blender, retail fixtures, or cross-repository checks.
+ZIPs remain local-only.
+
+## Historical read-only baseline
+
+The shared 0.14.0 baseline below is a documentation snapshot, not a claim that
+the current candidate is a completed release. Its receipt-schema fingerprint
+is the SHA-256 of UTF-8 JSON with sorted keys, compact separators, and
+unescaped non-ASCII characters; the receipt remains an unconsumed future
+contract.
+Run `python -B tools\check_consistency.py` for local checks; use
+`python -B tools\check_consistency.py --recomp-root '<recomp-checkout>'`
+to check marker parity and the receipt schema against the local recomp.
+
+<!-- n3-blender-baseline
+{
+  "marker_version": 1,
+  "addon_version": "0.14.0",
+  "blender_minimum": "5.2.0",
+  "read_only": true,
+  "import_operator_count": 8,
+  "import_operators": [
+    "import_scene.n3_bm",
+    "import_scene.n3_skin",
+    "import_scene.n3_character_package",
+    "import_scene.n3_static_resource_package",
+    "import_scene.n3_bsmap_terrain_package",
+    "import_scene.n3_level_package",
+    "import_scene.n3_navigation_package",
+    "import_scene.n3_camera_package"
+  ],
+  "package_members": "in-memory",
+  "redistributable_fixtures": "synthetic",
+  "exporter": false,
+  "native_writer": false,
+  "recomp_receipt_consumer": false,
+  "receipt_schema_version": 1,
+  "receipt_schema_sha256": "90875ac34aaca8d7a81524b6215582900b7da7d707951738de808e98fdb5855b",
+  "visual_gates_passed": false,
+  "runtime_gates_passed": false
+}
+-->
+
+| Read-only import | Operator |
+| --- | --- |
+| Loose model `.bm` | `import_scene.n3_bm` |
+| Loose model descriptor `.skin` | `import_scene.n3_skin` |
+| Rigged character package | `import_scene.n3_character_package` |
+| Static resource package | `import_scene.n3_static_resource_package` |
+| Terrain package | `import_scene.n3_bsmap_terrain_package` |
+| Level package | `import_scene.n3_level_package` |
+| Navigation package | `import_scene.n3_navigation_package` |
+| Camera package | `import_scene.n3_camera_package` |
 
 ## Current read-only research status
 
@@ -319,10 +406,10 @@ resolution, and in-game evidence remain open.
 
 ## Export boundary
 
-No export operator is registered. A native writer must not be enabled until a
-named profile passes byte-identical unmodified round trips across its complete
-private corpus, modified-output reparse, mod validation, staging, and isolated
-in-game comparison.
+No export operator is registered, and no native N3 writer is implemented. A
+native writer must not be enabled until a named profile passes byte-identical
+unmodified round trips across its complete private corpus, modified-output
+reparse, mod validation, staging, and isolated in-game comparison.
 
 A future constrained exporter will write author-owned replacements beneath
 `mods/<id>/files/data/` and a deterministic `n3-blender-export.json` beside
@@ -331,18 +418,19 @@ A future constrained exporter will write author-owned replacements beneath
 The current recomp stager deliberately does not consume that optional receipt.
 The addon must never write to an owned extraction or `out/game/`.
 
-## Install
+## Install and release policy
 
-Build the extension with the pinned Blender installation:
+Release ZIPs stay local in the ignored `dist/` directory: do not commit,
+upload, attach to releases, or redistribute them. A CI-candidate ZIP is only a
+packaging check, not a release. Version `0.14.1` is an ungated candidate, not
+evidence of a completed release. Published or otherwise completed release
+versions are immutable; never replace an existing release ZIP or reuse its
+version for changed content. The [release procedure](docs/RELEASE.md) specifies
+the prerequisite corpus evidence and pinned Blender 5.2.2 checks.
 
-```powershell
-& 'D:\Blender Foundation\Blender 5.2\blender.exe' `
-  --command extension build `
-  --source-dir .
-```
-
-Install the generated ZIP from Blender's **Edit > Preferences > Extensions >
-Install from Disk**, then use **File > Import > N3 Level Package (.pak)**,
+After those gates pass, install the locally built ZIP from Blender's
+**Edit > Preferences > Extensions > Install from Disk**, then use
+**File > Import > N3 Level Package (.pak)**,
 **N3 Character Package (.pak)**, **N3 Static Resource Package (.pak)**,
 **N3 Terrain Package (.pak)**, **N3 Navigation Package (.pak)**,
 **N3 Camera Package (.pak)**, **N3 Model (.bm)**, or
@@ -369,6 +457,9 @@ Run the Blender integration smoke test with isolated Blender user directories:
 & .\tools\test_blender.ps1
 ```
 
+This requires exactly Blender 5.2.2. The release procedure also covers the
+separate ZIP build and isolated installed-extension smoke test.
+
 Validate or summarize a local loose asset without Blender:
 
 ```powershell
@@ -394,3 +485,5 @@ images, executable translations, or caches. Local extracted files are research
 fixtures only. Imported `.blend` files may contain packed decoded textures and
 must remain local unless every embedded asset is independently redistributable.
 The addon and exporter receipt do not grant redistribution rights.
+
+The add-on source is licensed under [GPL-3.0-or-later](LICENSE).

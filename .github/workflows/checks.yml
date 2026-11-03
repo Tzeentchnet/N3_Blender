@@ -1,0 +1,77 @@
+{
+  "name": "Portable Python checks",
+  "on": {
+    "push": null,
+    "pull_request": null,
+    "workflow_dispatch": null
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "checks": {
+      "name": "Python 3.13 (${{ matrix.os }})",
+      "runs-on": "${{ matrix.os }}",
+      "timeout-minutes": 20,
+      "strategy": {
+        "fail-fast": false,
+        "matrix": {
+          "os": ["ubuntu-24.04", "windows-2022"]
+        }
+      },
+      "steps": [
+        {
+          "name": "Checkout (v7.0.1)",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false
+          }
+        },
+        {
+          "name": "Set up Python (v7.1.0)",
+          "uses": "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
+          "with": {
+            "python-version": "3.13"
+          }
+        },
+        {
+          "name": "Compile Python",
+          "run": "python -B -m compileall -q __init__.py n3_blender tools tests",
+          "env": {
+            "PYTHONPYCACHEPREFIX": "${{ github.workspace }}/dist/ci-pycache"
+          }
+        },
+        {
+          "name": "Prepare test scratch",
+          "run": "python -B -c \"from pathlib import Path; Path('dist', 'ci-scratch').mkdir(parents=True, exist_ok=True)\""
+        },
+        {
+          "name": "Run all unit tests",
+          "run": "python -B -m unittest discover -s tests",
+          "env": {
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "TMP": "${{ github.workspace }}/dist/ci-scratch",
+            "TEMP": "${{ github.workspace }}/dist/ci-scratch",
+            "TMPDIR": "${{ github.workspace }}/dist/ci-scratch"
+          }
+        },
+        {
+          "name": "Check manifest",
+          "run": "python -B -m tools.check_manifest"
+        },
+        {
+          "name": "Check repository consistency",
+          "run": "python -B -m tools.check_consistency"
+        },
+        {
+          "name": "Build disposable CI candidate",
+          "run": "python -B -m tools.build_ci_archive"
+        },
+        {
+          "name": "Validate candidate members and bytes",
+          "run": "python -B -c \"from pathlib import Path; from tools.check_manifest import load_manifest; from tools.check_extension_archive import main; m = load_manifest(); raise SystemExit(main([str(Path('dist') / (m.identifier + '-' + m.version + '-ci-candidate.zip'))]))\""
+        }
+      ]
+    }
+  }
+}

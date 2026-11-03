@@ -239,20 +239,33 @@ def inventory_static_resources(
 
 def load_static_resource_pair(
     resource_path: str | Path,
+    texture_path: str | Path | None = None,
 ) -> StaticResourcePackagePair:
     resource_source = Path(resource_path)
-    suffix = "_res.pak"
-    if not resource_source.name.casefold().endswith(suffix):
-        raise N3FormatError(
-            f"{resource_source}: static resource package name must end "
-            "in '_res.pak'"
+    if texture_path is None:
+        suffix = "_res.pak"
+        if not resource_source.name.casefold().endswith(suffix):
+            raise N3FormatError(
+                f"{resource_source}: static resource package name must end "
+                "in '_res.pak'"
+            )
+        texture_name = resource_source.name[: -len(suffix)] + "_tex.pak"
+        texture_source = find_case_insensitive_sibling(
+            resource_source,
+            texture_name,
+            description="paired static texture package",
         )
-    texture_name = resource_source.name[: -len(suffix)] + "_tex.pak"
-    texture_source = find_case_insensitive_sibling(
-        resource_source,
-        texture_name,
-        description="paired static texture package",
-    )
+    else:
+        requested_texture = Path(texture_path)
+        texture_source = find_case_insensitive_sibling(
+            requested_texture,
+            requested_texture.name,
+            description="explicit static texture package",
+        )
+        if resource_source.exists() and resource_source.samefile(texture_source):
+            raise N3FormatError(
+                "Resource and texture package selections refer to the same file"
+            )
     resource_package = load_pak(resource_source)
     texture_package = load_pak(texture_source)
     return StaticResourcePackagePair(
@@ -379,10 +392,11 @@ def load_static_resource_library_from_pair(
 
 def load_static_resource_library(
     resource_path: str | Path,
+    texture_path: str | Path | None = None,
     *,
     skin_members: set[str] | None = None,
 ) -> StaticResourceLibrary:
     return load_static_resource_library_from_pair(
-        load_static_resource_pair(resource_path),
+        load_static_resource_pair(resource_path, texture_path),
         skin_members=skin_members,
     )

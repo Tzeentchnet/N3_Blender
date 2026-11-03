@@ -3,9 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 import re
+from typing import Literal
 
 from .animation import CharacterAnimation, parse_character_ba
-from .errors import N3FormatError
+from .errors import CHARACTER_NON_MARKER_2, SKIN_PARSE, N3FormatError
 from .model import ModelFile, parse_bm
 from .package import (
     PackageEntry,
@@ -40,6 +41,35 @@ class CharacterCandidate:
             and not self.unresolved_textures
             and not self.ambiguous_textures
         )
+
+
+CharacterDescriptorStatus = Literal[
+    "candidate",
+    "skin-parse",
+    "model-unresolved",
+    "model-not-bm",
+    "model-lookup-error",
+    "dependency-lookup-error",
+]
+
+
+@dataclass(frozen=True)
+class CharacterDescriptorOutcome:
+    skin_entry: PackageEntry
+    status: CharacterDescriptorStatus
+    candidate: CharacterCandidate | None = None
+    model_reference: str | None = None
+    model_lookup_status: str | None = None
+    model_matches: tuple[PackageEntry, ...] = ()
+    error_code: str | None = None
+    error_message: str | None = None
+    source_error_code: str | None = None
+
+
+@dataclass(frozen=True)
+class CharacterInventory:
+    candidates: tuple[CharacterCandidate, ...]
+    outcomes: tuple[CharacterDescriptorOutcome, ...]
 
 
 @dataclass(frozen=True)
@@ -110,11 +140,66 @@ def _resolve_animation(
     return None, "missing"
 
 
-def inventory_character_package(
+def _candidate_from_descriptor(
     resource_package: PackageFile,
     texture_package: PackageFile,
-) -> tuple[CharacterCandidate, ...]:
-    candidates = []
+    skin_entry: PackageEntry,
+    skin: SkinFile,
+    model_entry: PackageEntry,
+) -> CharacterCandidate:
+    textures: list[PackageEntry] = []
+    unresolved: list[str] = []
+    optional_unresolved: list[str] = []
+    ambiguous: list[str] = []
+    seen: set[int] = set()
+    for reference in skin.references:
+        if reference.kind != "texture" or not reference.path:
+            continue
+        texture_name = _replace_suffix(reference.path, ".36t")
+        resolution = texture_package.lookup(texture_name)
+        if resolution.status == "missing":
+            target = (
+                optional_unresolved
+                if _is_optional_environment_texture(reference.path)
+                else unresolved
+            )
+            target.append(reference.path)
+        elif resolution.status == "ambiguous":
+            ambiguous.append(reference.path)
+        else:
+            entry = resolution.candidates[0]
+            if entry.index not in seen:
+                textures.append(entry)
+                seen.add(entry.index)
+
+    animation_entry, animation_linkage = _resolve_animation(
+        resource_package,
+        model_entry.name,
+    )
+    return CharacterCandidate(
+        name=PurePosixPath(skin_entry.name).stem,
+        model_entry=model_entry,
+        skin_entry=skin_entry,
+        animation_entry=animation_entry,
+        texture_entries=tuple(textures),
+        unresolved_textures=tuple(dict.fromkeys(unresolved)),
+        optional_unresolved_textures=tuple(
+            dict.fromkeys(optional_unresolved)
+        ),
+        ambiguous_textures=tuple(dict.fromkeys(ambiguous)),
+        skin=skin,
+        animation_linkage=animation_linkage,
+    )
+
+
+def _inventory_character_package(
+    resource_package: PackageFile,
+    texture_package: PackageFile,
+    *,
+    propagate_lookup_errors: bool,
+) -> CharacterInventory:
+    candidates: list[CharacterCandidate] = []
+    outcomes: list[CharacterDescriptorOutcome] = []
     for skin_entry in resource_package.entries:
         if not skin_entry.name.casefold().endswith(".skin"):
             continue
@@ -126,72 +211,137 @@ def inventory_character_package(
                     f"{skin_entry.name}"
                 ),
             )
-        except N3FormatError:
+        except N3FormatError as error:
+            outcomes.append(
+                CharacterDescriptorOutcome(
+                    skin_entry=skin_entry,
+                    status="skin-parse",
+                    error_code=SKIN_PARSE,
+                    error_message=str(error),
+                    source_error_code=error.code,
+                )
+            )
             continue
-        model_resolution = resource_package.lookup(
-            skin.model_reference
-        )
+        try:
+            model_resolution = resource_package.lookup(
+                skin.model_reference
+            )
+        except N3FormatError as error:
+            if propagate_lookup_errors:
+                raise
+            outcomes.append(
+                CharacterDescriptorOutcome(
+                    skin_entry=skin_entry,
+                    status="model-lookup-error",
+                    model_reference=skin.model_reference,
+                    error_code=error.code,
+                    error_message=str(error),
+                )
+            )
+            continue
         if model_resolution.status != "resolved":
+            outcomes.append(
+                CharacterDescriptorOutcome(
+                    skin_entry=skin_entry,
+                    status="model-unresolved",
+                    model_reference=skin.model_reference,
+                    model_lookup_status=model_resolution.status,
+                    model_matches=model_resolution.candidates,
+                    error_message=(
+                        f"Model reference {skin.model_reference!r} is "
+                        f"{model_resolution.status}"
+                    ),
+                )
+            )
             continue
         model_entry = model_resolution.candidates[0]
         if not model_entry.name.casefold().endswith(".bm"):
+            outcomes.append(
+                CharacterDescriptorOutcome(
+                    skin_entry=skin_entry,
+                    status="model-not-bm",
+                    model_reference=skin.model_reference,
+                    model_lookup_status=model_resolution.status,
+                    model_matches=model_resolution.candidates,
+                    error_message=(
+                        f"Resolved model reference "
+                        f"{skin.model_reference!r} is not a .bm member"
+                    ),
+                )
+            )
             continue
 
-        textures = []
-        unresolved = []
-        optional_unresolved = []
-        ambiguous = []
-        seen: set[int] = set()
-        for reference in skin.references:
-            if reference.kind != "texture" or not reference.path:
-                continue
-            texture_name = _replace_suffix(reference.path, ".36t")
-            resolution = texture_package.lookup(texture_name)
-            if resolution.status == "missing":
-                target = (
-                    optional_unresolved
-                    if _is_optional_environment_texture(reference.path)
-                    else unresolved
-                )
-                target.append(reference.path)
-            elif resolution.status == "ambiguous":
-                ambiguous.append(reference.path)
-            else:
-                entry = resolution.candidates[0]
-                if entry.index not in seen:
-                    textures.append(entry)
-                    seen.add(entry.index)
-
-        animation_entry, animation_linkage = _resolve_animation(
-            resource_package,
-            model_entry.name,
-        )
-        candidates.append(
-            CharacterCandidate(
-                name=PurePosixPath(skin_entry.name).stem,
-                model_entry=model_entry,
+        try:
+            candidate = _candidate_from_descriptor(
+                resource_package,
+                texture_package,
                 skin_entry=skin_entry,
-                animation_entry=animation_entry,
-                texture_entries=tuple(textures),
-                unresolved_textures=tuple(dict.fromkeys(unresolved)),
-                optional_unresolved_textures=tuple(
-                    dict.fromkeys(optional_unresolved)
-                ),
-                ambiguous_textures=tuple(dict.fromkeys(ambiguous)),
                 skin=skin,
-                animation_linkage=animation_linkage,
+                model_entry=model_entry,
+            )
+        except N3FormatError as error:
+            if propagate_lookup_errors:
+                raise
+            outcomes.append(
+                CharacterDescriptorOutcome(
+                    skin_entry=skin_entry,
+                    status="dependency-lookup-error",
+                    model_reference=skin.model_reference,
+                    model_lookup_status=model_resolution.status,
+                    model_matches=model_resolution.candidates,
+                    error_code=error.code,
+                    error_message=str(error),
+                )
+            )
+            continue
+        candidates.append(candidate)
+        outcomes.append(
+            CharacterDescriptorOutcome(
+                skin_entry=skin_entry,
+                status="candidate",
+                candidate=candidate,
+                model_reference=skin.model_reference,
+                model_lookup_status=model_resolution.status,
+                model_matches=model_resolution.candidates,
             )
         )
-    return tuple(
-        sorted(
-            candidates,
-            key=lambda candidate: (
-                not candidate.dependencies_complete,
-                candidate.name.casefold(),
-                candidate.skin_entry.index,
-            ),
-        )
+    return CharacterInventory(
+        candidates=tuple(
+            sorted(
+                candidates,
+                key=lambda candidate: (
+                    not candidate.dependencies_complete,
+                    candidate.name.casefold(),
+                    candidate.skin_entry.index,
+                ),
+            )
+        ),
+        outcomes=tuple(outcomes),
     )
+
+
+def inventory_character_package_detailed(
+    resource_package: PackageFile,
+    texture_package: PackageFile,
+) -> CharacterInventory:
+    """Record each descriptor in package order, including rejected ones."""
+    return _inventory_character_package(
+        resource_package,
+        texture_package,
+        propagate_lookup_errors=False,
+    )
+
+
+def inventory_character_package(
+    resource_package: PackageFile,
+    texture_package: PackageFile,
+) -> tuple[CharacterCandidate, ...]:
+    """Return compatible, sorted candidates while preserving lookup errors."""
+    return _inventory_character_package(
+        resource_package,
+        texture_package,
+        propagate_lookup_errors=True,
+    ).candidates
 
 
 def load_character_package_pair(
@@ -254,7 +404,8 @@ def _load_candidate(
     if model.file_marker != 2:
         raise N3FormatError(
             f"{package_pair.resource_path}:{candidate.model_entry.name}: "
-            "model is not a marker-2 skinned profile"
+            "model is not a marker-2 skinned profile",
+            code=CHARACTER_NON_MARKER_2,
         )
     if not model.records:
         raise N3FormatError(
@@ -324,6 +475,14 @@ def _load_candidate(
     )
 
 
+def load_character_candidate(
+    package_pair: CharacterPackagePair,
+    candidate: CharacterCandidate,
+) -> CharacterAsset:
+    """Load one candidate through the complete character import gate."""
+    return _load_candidate(package_pair, candidate)
+
+
 def load_character_asset(
     resource_path: str | Path,
     *,
@@ -346,14 +505,14 @@ def load_character_asset(
                 f"{package_pair.resource_path}: character candidate "
                 f"{candidate_name!r} is ambiguous"
             )
-        return _load_candidate(package_pair, matches[0])
+        return load_character_candidate(package_pair, matches[0])
 
     failures = []
     for candidate in package_pair.candidates:
         if not candidate.dependencies_complete:
             continue
         try:
-            asset = _load_candidate(package_pair, candidate)
+            asset = load_character_candidate(package_pair, candidate)
         except N3FormatError as error:
             failures.append(f"{candidate.name}: {error}")
             continue

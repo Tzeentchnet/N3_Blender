@@ -9,7 +9,12 @@ import struct
 from typing import Iterable
 
 from .binary import BinaryReader, decode_fixed_ascii
-from .errors import N3FormatError
+from .errors import (
+    BM_INVALID_MESH_RECORD,
+    BM_UNSUPPORTED_HEADER,
+    BM_WEIGHTS_WITHOUT_BONE_INDICES,
+    N3FormatError,
+)
 
 
 _FILE_HEADER = struct.Struct(">6I")
@@ -348,7 +353,8 @@ def _build_skin_influences(
         if weight_streams:
             raise N3FormatError(
                 f"{label}: record {record_index} has weights without bone "
-                "indices"
+                "indices",
+                code=BM_WEIGHTS_WITHOUT_BONE_INDICES,
             )
         return ()
     if len(index_streams) != 1:
@@ -439,7 +445,8 @@ def _parse_record(
 ) -> tuple[MeshRecord, int]:
     if not _record_header_is_valid(data, offset):
         raise N3FormatError(
-            f"{label}: invalid mesh record {record_index} at 0x{offset:X}"
+            f"{label}: invalid mesh record {record_index} at 0x{offset:X}",
+            code=BM_INVALID_MESH_RECORD,
         )
 
     (
@@ -655,7 +662,8 @@ def parse_bm(data: bytes, *, label: str = "BM asset") -> ModelFile:
         reserved = None
     else:
         raise N3FormatError(
-            f"{label}: unsupported BM header size {header_size:#x}"
+            f"{label}: unsupported BM header size {header_size:#x}",
+            code=BM_UNSUPPORTED_HEADER,
         )
     if (
         signature != _FILE_SIGNATURE
@@ -666,7 +674,8 @@ def parse_bm(data: bytes, *, label: str = "BM asset") -> ModelFile:
         raise N3FormatError(
             f"{label}: unsupported BM header "
             f"({header_size:#x}, {signature:#x}, {field_count}, "
-            f"{marker}, {reserved})"
+            f"{marker}, {reserved})",
+            code=BM_UNSUPPORTED_HEADER,
         )
     if not 0 <= record_count <= 10_000:
         raise N3FormatError(

@@ -86,8 +86,9 @@ class ModelTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(
             N3FormatError, "index 3 exceeds vertex count 3"
-        ):
+        ) as caught:
             parse_bm(make_bm([record]))
+        self.assertIsNone(caught.exception.code)
 
     def test_parses_compact_headers_and_opaque_format7(self) -> None:
         record = make_record(
@@ -150,6 +151,82 @@ class ModelTests(unittest.TestCase):
         struct.pack_into(">I", data, 4, 0xDEADBEEF)
         with self.assertRaisesRegex(N3FormatError, "unsupported BM header"):
             parse_bm(bytes(data))
+
+    def test_codes_unsupported_model_headers(self) -> None:
+        cases = (
+            (0, 0x1C),
+            (4, 0xDEADBEEF),
+            (8, 16),
+            (16, 3),
+            (20, 2),
+        )
+        for offset, value in cases:
+            with self.subTest(offset=offset):
+                data = bytearray(make_bm([]))
+                struct.pack_into(">I", data, offset, value)
+
+                with self.assertRaisesRegex(
+                    N3FormatError, "sample.bm: unsupported BM header"
+                ) as caught:
+                    parse_bm(bytes(data), label="sample.bm")
+                self.assertEqual(caught.exception.code, "bm-unsupported-header")
+                if offset == 0:
+                    self.assertEqual(
+                        str(caught.exception),
+                        "sample.bm: unsupported BM header size 0x1c",
+                    )
+
+    def test_codes_invalid_mesh_record_header(self) -> None:
+        record = make_record(
+            name="Bad",
+            positions=[(0.0, 0.0, 0.0)] * 3,
+            indices=[0, 1, 2],
+        )
+        data = bytearray(make_bm([record]))
+        struct.pack_into(">I", data, 0x18 + 8, 2)
+
+        with self.assertRaises(N3FormatError) as caught:
+            parse_bm(bytes(data), label="sample.bm")
+
+        self.assertEqual(caught.exception.code, "bm-invalid-mesh-record")
+        self.assertEqual(
+            str(caught.exception),
+            "sample.bm: invalid mesh record 0 at 0x18",
+        )
+
+    def test_codes_weights_without_bone_indices(self) -> None:
+        record = bytearray(
+            make_record(
+                name="Bad",
+                positions=[(0.0, 0.0, 0.0)] * 3,
+                indices=[0, 1, 2],
+                bone_palette=("Root", "Arm"),
+                bone_indices=[(0, 1)] * 3,
+                bone_weights=[(0.5, 0.5)] * 3,
+            )
+        )
+        index_header = record.find(struct.pack(">3I", 6, 2, 20))
+        self.assertGreaterEqual(index_header, 0)
+        struct.pack_into(">I", record, index_header + 4, 99)
+
+        with self.assertRaises(N3FormatError) as caught:
+            parse_bm(make_bm([bytes(record)], marker=2), label="sample.bm")
+
+        self.assertEqual(
+            caught.exception.code,
+            "bm-weights-without-bone-indices",
+        )
+        self.assertEqual(
+            str(caught.exception),
+            "sample.bm: record 0 has weights without bone indices",
+        )
+
+    def test_truncated_model_header_is_unclassified(self) -> None:
+        with self.assertRaisesRegex(
+            N3FormatError, "file is shorter than the BM header"
+        ) as caught:
+            parse_bm(b"")
+        self.assertIsNone(caught.exception.code)
 
     def test_parses_two_weight_skinned_mesh(self) -> None:
         positions = [(0.0, 0.0, 0.0)] * 3

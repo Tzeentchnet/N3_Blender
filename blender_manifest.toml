@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "n3_asset_tools"
-version = "0.14.0"
+version = "0.14.1"
 name = "N3 Asset Tools"
 tagline = "Import N3 models, characters, textures, and levels"
 maintainer = "N3 Blender Contributors"
@@ -18,14 +18,46 @@ license = [
 files = "Inspect and import user-selected N3 asset files"
 
 [build]
-paths_exclude_pattern = [
-  "__pycache__/",
-  "/.git/",
-  "/*.zip",
-  "/dist/",
-  "/tests/",
-  "/tools/",
-  "/docs/",
-  "/AGENTS.md",
-  "/TODO.md",
+# Blender adds blender_manifest.toml implicitly; list only shipped files here.
+paths = [
+  "__init__.py",
+  "LICENSE",
+  "README.md",
+  "docs/ATTACHMENT-EVIDENCE.md",
+  "docs/FORMATS.md",
+  "docs/RELEASE.md",
+  "docs/ROADMAP.md",
+  "docs/ROOT-MOTION.md",
+  "docs/RUNTIME-ANIMATION.md",
+  "n3_blender/__init__.py",
+  "n3_blender/animation.py",
+  "n3_blender/attachment_graph.py",
+  "n3_blender/binary.py",
+  "n3_blender/blender_camera.py",
+  "n3_blender/blender_character.py",
+  "n3_blender/blender_import.py",
+  "n3_blender/blender_level.py",
+  "n3_blender/blender_navigation.py",
+  "n3_blender/blender_prop_attribute.py",
+  "n3_blender/blender_resource.py",
+  "n3_blender/blender_skin.py",
+  "n3_blender/blender_terrain.py",
+  "n3_blender/bsmap.py",
+  "n3_blender/camera.py",
+  "n3_blender/character.py",
+  "n3_blender/corpus_report.py",
+  "n3_blender/dependencies.py",
+  "n3_blender/errors.py",
+  "n3_blender/forensics.py",
+  "n3_blender/identity.py",
+  "n3_blender/level.py",
+  "n3_blender/model.py",
+  "n3_blender/navigation.py",
+  "n3_blender/package.py",
+  "n3_blender/prop_attribute.py",
+  "n3_blender/registration.py",
+  "n3_blender/resource_package.py",
+  "n3_blender/skin.py",
+  "n3_blender/terrain_material.py",
+  "n3_blender/texture.py",
 ]

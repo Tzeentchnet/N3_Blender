@@ -1,7 +1,8 @@
 # N3 Blender work queue
 
-This is the actionable checklist for work after release `0.14.0`. The detailed
-evidence and acceptance requirements remain in
+This is the actionable checklist for work after release `0.14.0`; source
+version `0.14.1` is an ungated candidate. The detailed evidence and acceptance
+requirements remain in
 [the research roadmap](docs/ROADMAP.md) and
 [the format notes](docs/FORMATS.md). This file orders that work; it does not
 weaken any format, content, or writer gate.
@@ -34,44 +35,69 @@ weaken any format, content, or writer gate.
 
 ### Corpus reports
 
-- [ ] Add a pure-Python character/animation corpus-report command that emits
+- [x] Add a pure-Python character/animation corpus-report command that emits
   only aggregate counts, hashes, profiles, and stable rejection reasons.
-- [ ] Make the report cover candidate linkage, shared animation members,
+- [x] Make the report cover candidate linkage, shared animation members,
   unreferenced `.ba` members, bone/clip/key totals, fixed-field padding, and
   unsupported profile counts.
-- [ ] Add a machine-readable snapshot of non-retail aggregate results so a
+- [x] Add a machine-readable snapshot of non-retail aggregate results so a
   parser change produces a reviewable before/after diff.
-- [ ] Add focused synthetic fixtures for every stable character-animation
+- [x] Add focused synthetic fixtures for every stable character-animation
   rejection category currently reported by the private corpus.
 
 **Done when:** one documented command reproduces the `0.14.0` corpus summary,
 and any count or classification change fails visibly rather than depending on
 an ad hoc local script.
 
+**Evidence:** `python -B tools\character_corpus_report.py '<owned-packed-resource-root>' --check docs\snapshots\character-animation-0.14.0.json`
+matched twice with byte-identical 103-byte JSON (SHA-256
+`3b0a36d794e247105482c80952a14a90626630af5b6d6ad23b338f1d2999c02b`).
+The version-1 snapshot's own SHA-256 is
+`dfebfcd60b38d090b6cca0d36ffc8286712714d3be0ceacc308946563b28240a`;
+the [format notes](docs/FORMATS.md) enumerate the synthetic rejection matrix
+and distinct unique-payload/member-occurrence counts.
+
 ### Documentation and repository alignment
 
-- [ ] Update the recomp repository's `docs/BLENDER-MODDING.md` status section;
-  it still says the Blender project has no parser or importer.
-- [ ] Keep the recomp document authoritative for repository boundaries,
+- [x] Correct the recomp repository's `docs/BLENDER-MODDING.md` status section,
+  which previously said the Blender project had no parser or importer.
+- [x] Keep the recomp document authoritative for repository boundaries,
   staging, receipts, writer gates, and content rules.
-- [ ] Add a lightweight documentation consistency check for local links,
-  current extension version, operator count, and read-only/export claims.
-- [ ] Decide whether release ZIP files should remain local-only or be attached
-  to private GitHub releases; do not commit `dist/`.
+- [x] Add a lightweight documentation consistency check for local links,
+  shipped-document links, current extension version, operator count, and
+  read-only/export claims.
+- [x] Keep release ZIP files local-only and do not commit `dist/`.
+- [ ] Make any future private GitHub-release publication decision separately;
+  the current local-only policy prohibits uploads and release attachments.
 
 **Done when:** both repositories describe the same implemented baseline and no
 document claims exporter/stager integration that does not exist.
 
+The current policy is decided, but no ZIP publication is authorized. The
+recomp pin for closeout is
+`74897d56dfc9ed853a752a4ffd853040d63526a4`; the earlier snapshot comparison
+used `62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`. Both working trees contain
+uncommitted changes, so release provenance still requires clean pinned inputs.
+
 ### Continuous integration
 
-- [ ] Add CI for pure-Python unit tests, compilation, manifest validation, and
+- [x] Add CI for pure-Python unit tests, compilation, manifest validation, and
   archive-content checks.
-- [ ] Keep Blender 5.2.2 background/save/reopen validation as a pinned local
+- [x] Keep Blender 5.2.2 background/save/reopen validation as a pinned local
   release gate unless a trustworthy matching CI runtime is available.
 - [ ] Document the exact local release command sequence and expected outputs.
+- [ ] Verify the configured workflow on a hosted push.
+- [ ] Run the `0.14.1` Blender 5.2.2 source/save-reopen, Blender-built ZIP,
+  and isolated-install gates.
 
 **Done when:** ordinary codec regressions are caught on every push and the
 Blender-specific release gate remains explicit.
+
+**Partial:** the workflow definition and synthetic Python/packaging checks
+are verified locally, but no hosted push has been observed. The release guide
+documents the available commands and expected results while deliberately
+blocking the full sequence until the remaining applicable format-corpus scope
+and acceptance criteria exist. No `0.14.1` Blender gate has been executed.
 
 ## P0 - Animation runtime semantics
 
@@ -96,6 +122,12 @@ Blender-specific release gate remains explicit.
 static, looping, locomotion, and high-motion clips at integer and subframe
 times.
 
+**Partial:** generated-code paths and bounded count-only captures are
+documented in [runtime animation evidence](docs/RUNTIME-ANIMATION.md), but
+there are no linked local pose values or two verified runtime characters.
+The FPS, interpolation, duplicate-key, boundary and Blender conformance
+gates remain open.
+
 ### Root motion
 
 - [ ] Inventory root-bone translation/rotation behavior across all strict
@@ -109,6 +141,11 @@ times.
 
 **Done when:** extracted and non-extracted previews reproduce the same proven
 runtime world motion without losing source transforms.
+
+**Partial:** the [root inventory](docs/ROOT-MOTION.md) covers all 49 accepted
+source payloads and 565 member occurrences. Resource-scoped probes have no
+actor/root/child matrices or proven wraps; runtime consumption and a Blender
+extraction/save-reopen comparison remain unverified. No root extraction exists.
 
 ## P0 - Animation signals and semantic linkage
 
@@ -129,6 +166,12 @@ runtime world motion without losing source transforms.
 **Done when:** at least two independent characters expose matching parsed
 signal records whose runtime effects occur on the predicted clips and frames.
 
+**Partial:** 85 AS payloads, 4,300 groups and 18,477 bounded records are
+characterized; 86 same-family BA/AS/INFO triples remain heuristics. The
+[signal evidence](docs/FORMATS.md#animation-types-signals-and-notify-status)
+still needs resolver/actor/row/dispatch/effect correlation for two characters.
+The 11 trailing and seven inverse-bind profiles remain unsupported.
+
 ### Blender representation
 
 - [ ] Define typed pure-Python signal records without depending on `bpy`.
@@ -143,6 +186,9 @@ signal records whose runtime effects occur on the predicted clips and frames.
 **Done when:** marker count, frame, type, parameters, and source identity match
 the parsed records exactly and survive save/reopen.
 
+**Blocked:** no record has the required runtime linkage, so no notify markers
+are created; marker count/metadata and Blender save/reopen are not validated.
+
 ### Clip names and animation types
 
 - [ ] Locate the runtime mapping between the 27 animation types, animation
@@ -155,6 +201,10 @@ the parsed records exactly and survive save/reopen.
 
 **Done when:** known runtime state changes select the predicted package member
 and clip index across multiple characters.
+
+**Partial:** generated code has a conditional same-row selection path, but no
+live actor or winning BA/AS/INFO members are bound. `Clip_###` remains the
+neutral index label; runtime semantic names are unknown.
 
 ## P0 - Multi-character deformation validation
 
@@ -176,6 +226,12 @@ and clip index across multiple characters.
 **Done when:** the named character matrix remains undistorted across
 representative clips and save/reopen, with reproducible numeric checks.
 
+**Partial:** six eligible source payload pairs cover 71 candidate occurrences,
+and independent source-space bind/skin checks are recorded in the
+[deformation matrix](docs/ROADMAP.md#a4-multi-character-deformation-validation).
+No multi-profile Blender deformation, Action-switch, save/reopen, visual, or
+runtime comparison has passed.
+
 ## P0 - Attachment evidence and import
 
 ### Attachment inventory
@@ -194,6 +250,10 @@ representative clips and save/reopen, with reproducible numeric checks.
 **Done when:** at least one attachment relationship includes a proven source
 asset, character/loadout, socket, and local transform.
 
+**Partial:** [attachment evidence](docs/ATTACHMENT-EVIDENCE.md) records 44
+item-to-weapon candidates, not equipped relationships. Controlled actor,
+loadout, winning member, socket and synchronized transform evidence is missing.
+
 ### Attachment asset graph
 
 - [ ] Reuse ambiguity-safe `.skin -> .bm -> .36t` resolution for weapons and
@@ -208,6 +268,10 @@ asset, character/loadout, socket, and local transform.
 **Done when:** supported attachments import independently with complete source
 identity and no fabricated rigging.
 
+**Partial:** the pure-Python graph retains dependency alternatives and source
+identity, but the dedicated detached Blender preview and its save/reopen gate
+remain unimplemented. Unresolved assets must stay detached.
+
 ### Bone binding and animated validation
 
 - [ ] Add bone parenting or constraints only when both socket and local
@@ -220,6 +284,9 @@ identity and no fabricated rigging.
 
 **Done when:** one proven attachment on at least two character/loadout cases
 follows animation correctly through a save/reopen cycle.
+
+**Blocked:** no proven socket/local transform or controlled second
+character/loadout exists; no parenting or constraint has been assigned.
 
 ## P1 - Unsupported character and animation profiles
 

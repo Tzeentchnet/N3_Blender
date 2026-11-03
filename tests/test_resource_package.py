@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
+from unittest import mock
+from uuid import uuid4
 
 from n3_blender.errors import N3FormatError
 from n3_blender.package import parse_pak
@@ -151,6 +154,61 @@ class StaticResourceInventoryTests(unittest.TestCase):
 
 
 class StaticResourceLoadingTests(unittest.TestCase):
+    def project_fixture_directory(self) -> Path:
+        root = Path.cwd() / f".attachment-pair-test-{uuid4().hex}"
+        root.mkdir()
+        self.addCleanup(shutil.rmtree, root)
+        return root
+
+    def test_explicit_weapon_pair_loads_in_both_pure_apis(self) -> None:
+        root = self.project_fixture_directory()
+        resource = root / "res_weapons.pak"
+        texture_dir = root / "textures"
+        texture_dir.mkdir()
+        texture = texture_dir / "TEX_WEAPONS.PAK"
+        resource.write_bytes(
+            make_pak(
+                (
+                    ("crate.bm", _static_model()),
+                    ("crate.skin", make_skin(model="crate.bm", textures=("crate.dds",))),
+                )
+            )
+        )
+        texture.write_bytes(make_pak((("crate.36t", make_36t_raw()),)))
+        selected_texture = texture_dir / "tex_weapons.pak"
+
+        with self.assertRaisesRegex(N3FormatError, "must end in '_res.pak'"):
+            load_static_resource_pair(resource)
+        pair = load_static_resource_pair(resource, selected_texture)
+        library = load_static_resource_library(
+            resource, selected_texture, skin_members={"CRATE.SKIN"}
+        )
+
+        self.assertEqual(pair.resource_path, resource)
+        self.assertEqual(pair.texture_path, texture)
+        self.assertEqual(len(pair.inventory.candidates), 1)
+        self.assertEqual(len(library.assets), 1)
+        self.assertEqual(library.assets[0].candidate.skin_entry.name, "crate.skin")
+
+    def test_explicit_pair_rejects_missing_ambiguous_and_same_file(self) -> None:
+        root = self.project_fixture_directory()
+        resource = root / "res_weapons.pak"
+        resource.write_bytes(make_pak())
+        texture = root / "tex_weapons.pak"
+
+        with self.assertRaisesRegex(N3FormatError, "explicit static texture package .* is missing"):
+            load_static_resource_pair(resource, texture)
+        with self.assertRaisesRegex(N3FormatError, "same file"):
+            load_static_resource_pair(resource, resource)
+        with (
+            mock.patch.object(Path, "iterdir", return_value=iter(
+                (texture, root / "TEX_WEAPONS.PAK")
+            )),
+            mock.patch.object(Path, "is_file", return_value=True),
+        ):
+            with self.assertRaisesRegex(N3FormatError, "ambiguous"):
+                load_static_resource_pair(resource, texture)
+
     def test_loads_paired_static_resource_library(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

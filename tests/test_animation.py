@@ -25,6 +25,61 @@ class AnimationCompanionTests(unittest.TestCase):
         with self.assertRaisesRegex(N3FormatError, "unsupported BA header"):
             parse_ba(bytes(data))
 
+    def test_codes_unexplained_character_animation_trailing_data(
+        self,
+    ) -> None:
+        with self.assertRaises(N3FormatError) as caught:
+            parse_character_ba(make_ba() + b"\x01\x02", label="sample.ba")
+
+        self.assertEqual(caught.exception.code, "ba-trailing-data")
+        self.assertEqual(
+            str(caught.exception),
+            "sample.ba: 2 trailing bytes remain after the character animation",
+        )
+
+    def test_codes_each_unsupported_inverse_bind_profile(self) -> None:
+        inverse_offset = 24 + 4 + 255 * 2
+        cases = (
+            (
+                "non-affine",
+                ((3, 1.0),),
+                "sample.ba: bone 0 inverse bind is not an affine matrix",
+            ),
+            (
+                "non-normalized",
+                ((0, 2.0),),
+                "sample.ba: bone 0 inverse bind rotation row 0 is not normalized",
+            ),
+            (
+                "non-orthogonal",
+                ((4, 0.6), (5, 0.8)),
+                "sample.ba: bone 0 inverse bind rotation rows are not orthogonal",
+            ),
+        )
+        for name, changes, message in cases:
+            with self.subTest(profile=name):
+                data = bytearray(make_ba())
+                for index, value in changes:
+                    struct.pack_into(">f", data, inverse_offset + index * 4, value)
+                with self.assertRaises(N3FormatError) as caught:
+                    parse_character_ba(bytes(data), label="sample.ba")
+
+                self.assertEqual(caught.exception.code, "ba-inverse-bind-profile")
+                self.assertEqual(str(caught.exception), message)
+
+    def test_other_animation_errors_are_not_misclassified(self) -> None:
+        data = bytearray(make_ba())
+        struct.pack_into(">f", data, 24 + 4 + 255 * 2, float("nan"))
+
+        for payload, message in (
+            (b"", "file is shorter than the BA header"),
+            (bytes(data), "inverse bind is non-finite"),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(N3FormatError, message) as caught:
+                    parse_character_ba(payload)
+                self.assertIsNone(caught.exception.code)
+
     def test_parses_character_skeleton_and_tracks(self) -> None:
         animation = parse_character_ba(make_ba())
 

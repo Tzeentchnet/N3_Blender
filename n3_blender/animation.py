@@ -7,7 +7,11 @@ from pathlib import Path
 import re
 import struct
 
-from .errors import N3FormatError
+from .errors import (
+    BA_INVERSE_BIND_PROFILE,
+    BA_TRAILING_DATA,
+    N3FormatError,
+)
 
 
 BA_FORMAT_PROFILE = "n3.ba.inspect-v1"
@@ -166,13 +170,17 @@ def _invert_orthonormal_affine(
             for column, expected in enumerate((value[3][0], value[3][1], value[3][2], 1.0))
         )
     ):
-        raise N3FormatError(f"{label}: {field} is not an affine matrix")
+        raise N3FormatError(
+            f"{label}: {field} is not an affine matrix",
+            code=BA_INVERSE_BIND_PROFILE,
+        )
     rotation = tuple(tuple(value[row][column] for column in range(3)) for row in range(3))
     for row in range(3):
         length = sum(component * component for component in rotation[row])
         if abs(length - 1.0) > 1e-3:
             raise N3FormatError(
-                f"{label}: {field} rotation row {row} is not normalized"
+                f"{label}: {field} rotation row {row} is not normalized",
+                code=BA_INVERSE_BIND_PROFILE,
             )
         for other in range(row):
             dot = sum(
@@ -181,7 +189,8 @@ def _invert_orthonormal_affine(
             )
             if abs(dot) > 1e-3:
                 raise N3FormatError(
-                    f"{label}: {field} rotation rows are not orthogonal"
+                    f"{label}: {field} rotation rows are not orthogonal",
+                    code=BA_INVERSE_BIND_PROFILE,
                 )
     transposed = tuple(
         tuple(rotation[column][row] for column in range(3))
@@ -477,7 +486,8 @@ def parse_character_ba(
     if offset != len(data):
         raise N3FormatError(
             f"{label}: {len(data) - offset} trailing bytes remain after "
-            "the character animation"
+            "the character animation",
+            code=BA_TRAILING_DATA,
         )
     if len({name.casefold() for name in names}) != len(names):
         raise N3FormatError(f"{label}: duplicate character bone names")

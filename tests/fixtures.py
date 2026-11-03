@@ -677,14 +677,19 @@ def make_ba(
     include_child: bool = False,
     name_field_tail: bytes = b"",
     parent_name_field_tail: bytes = b"",
+    translation_frames: tuple[int, ...] | None = None,
     rotation_frames: tuple[int, ...] | None = None,
     include_scale_keys: bool = False,
+    scale_frames: tuple[int, ...] | None = None,
 ) -> bytes:
     def fixed_name(value: str, tail: bytes = b"") -> bytes:
         encoded = value.encode("ascii") + b"\0" + tail
         if len(encoded) > 255:
             raise ValueError("Synthetic BA name field exceeds 255 bytes")
         return encoded + bytes(255 - len(encoded))
+
+    if scale_frames is None:
+        scale_frames = (0,) if include_scale_keys else ()
 
     data = bytearray(
         struct.pack(
@@ -754,15 +759,15 @@ def make_ba(
     )
     for clip_index, frame_count in enumerate(frame_counts):
         final_frame = frame_count - 1
-        data += struct.pack(">2I", 2, 2)
-        data += struct.pack(">I3f", 0, 0.0, 0.0, 0.0)
-        data += struct.pack(
-            ">I3f",
-            final_frame,
-            float(clip_index + 1),
-            0.0,
-            0.0,
+        clip_translation_frames = (
+            translation_frames
+            if translation_frames is not None
+            else (0, final_frame)
         )
+        data += struct.pack(">2I", 2, len(clip_translation_frames))
+        for index, frame in enumerate(clip_translation_frames):
+            x = 0.0 if index == 0 else float(clip_index + 1)
+            data += struct.pack(">I3f", frame, x, 0.0, 0.0)
         clip_rotation_frames = (
             rotation_frames
             if rotation_frames is not None
@@ -778,9 +783,9 @@ def make_ba(
                 0.0,
                 1.0,
             )
-        data += struct.pack(">I", 1 if include_scale_keys else 0)
-        if include_scale_keys:
-            data += struct.pack(">I3f", 0, 1.0, 1.0, 1.0)
+        data += struct.pack(">I", len(scale_frames))
+        for frame in scale_frames:
+            data += struct.pack(">I3f", frame, 1.0, 1.0, 1.0)
     if include_child:
         data += fixed_name("B_CHILD")
         data += fixed_name(name)
@@ -839,15 +844,14 @@ def make_ba(
         sine = 0.5**0.5
         for frame_count in frame_counts:
             final_frame = frame_count - 1
-            data += struct.pack(">2I", 2, 2)
-            data += struct.pack(">I3f", 0, 1.0, 0.0, 0.0)
-            data += struct.pack(
-                ">I3f",
-                final_frame,
-                1.0,
-                0.0,
-                0.0,
+            clip_translation_frames = (
+                translation_frames
+                if translation_frames is not None
+                else (0, final_frame)
             )
+            data += struct.pack(">2I", 2, len(clip_translation_frames))
+            for frame in clip_translation_frames:
+                data += struct.pack(">I3f", frame, 1.0, 0.0, 0.0)
             clip_rotation_frames = (
                 rotation_frames
                 if rotation_frames is not None
@@ -863,9 +867,9 @@ def make_ba(
                     sine,
                     sine,
                 )
-            data += struct.pack(">I", 1 if include_scale_keys else 0)
-            if include_scale_keys:
-                data += struct.pack(">I3f", 0, 1.0, 1.0, 1.0)
+            data += struct.pack(">I", len(scale_frames))
+            for frame in scale_frames:
+                data += struct.pack(">I3f", frame, 1.0, 1.0, 1.0)
     return bytes(data)
 
 

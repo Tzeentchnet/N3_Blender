@@ -1,0 +1,2052 @@
+{
+  "candidate_linkage": {
+    "exact-model-stem": 173,
+    "missing": 2798,
+    "stripped-numeric-model-stem": 150
+  },
+  "comparison_contract": {
+    "alignment": "matching bone indices and record/vertex order in one explicitly converted space",
+    "bone_matrix": {
+      "maximum_absolute_component_error_target": 0.0001,
+      "per_bone_maximum": "largest absolute component difference over all 16 entries and sampled frames",
+      "per_bone_rms": "square root of the mean squared component difference over all 16 entries and sampled frames",
+      "rms_component_error_target": 1e-05,
+      "units": "mixed dimensionless matrix components and explicitly converted translation units"
+    },
+    "evaluated_against_blender": false,
+    "evaluated_against_runtime": false,
+    "scope": "proposed regression/evidence targets, not runtime or visual proof",
+    "vertex": {
+      "maximum_distance_target_metres": 0.0001,
+      "per_vertex_maximum": "largest Euclidean position distance over sampled frames",
+      "per_vertex_rms": "square root of the mean squared Euclidean position distance over sampled frames",
+      "rms_distance_target_metres": 1e-05,
+      "units": "metres only after an explicitly justified source-to-metre conversion"
+    }
+  },
+  "complete": true,
+  "counts": {
+    "candidates": 3121,
+    "descriptors": 3122,
+    "linked_candidates": 323,
+    "pair_failures": 0,
+    "pairs_loaded": 36,
+    "shared_member_candidates": 104,
+    "shared_members": 26,
+    "unclassified_animation_payloads": 0,
+    "unclassified_candidate_rejections": 0,
+    "unexpected_errors": 0
+  },
+  "descriptor_statuses": {
+    "candidate": 3121,
+    "skin-parse": 1
+  },
+  "discovery": {
+    "ambiguous": 0,
+    "directories": 1,
+    "families": 36,
+    "missing_resource": 0,
+    "missing_texture": 0,
+    "paired": 36,
+    "scan_errors": 0,
+    "skipped_links": 0
+  },
+  "profiles": [
+    {
+      "animation_sha256": "f0ef7231912e399bf226e13502b1de7e0b99957feecff895eb732eb3fe396d58",
+      "bones": 75,
+      "clips": 162,
+      "evidence": {
+        "animation": {
+          "coverage_available": {
+            "nonzero_root_rotation_travel": true,
+            "nonzero_root_translation_travel": true,
+            "nonzero_rotation_travel": true,
+            "repeated_source_key": true,
+            "root_rotation_keys": true,
+            "root_translation_keys": true,
+            "source_scale_keys": false
+          },
+          "frame_slots": 8820,
+          "keys": {
+            "rotation": 174249,
+            "scale": 0,
+            "translation": 16369
+          },
+          "repeated_keys": {
+            "rotation": 188,
+            "scale": 0,
+            "translation": 0
+          },
+          "root_keys": {
+            "rotation": 6606,
+            "scale": 0,
+            "translation": 6093
+          },
+          "selected_clips": [
+            {
+              "clip_index": 6,
+              "frame_count": 3,
+              "repeated_keys": {
+                "rotation": 0,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "high-rotation-travel"
+              ],
+              "root_keys": {
+                "rotation": 3,
+                "scale": 0,
+                "translation": 3
+              },
+              "root_rotation_travel_per_frame": 0.45588950480156154,
+              "root_rotation_travel_radians": 0.9117790096031231,
+              "root_translation_path_per_frame": 2.4352266422522457,
+              "root_translation_path_source_units": 4.870453284504491,
+              "rotation_travel_per_bone_frame": 0.16855994753091472,
+              "rotation_travel_radians": 25.283992129637205,
+              "sample_frames": [
+                0,
+                1,
+                2
+              ],
+              "sampled_repeated_frame": null
+            },
+            {
+              "clip_index": 52,
+              "frame_count": 44,
+              "repeated_keys": {
+                "rotation": 10,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "repeated-source-key"
+              ],
+              "root_keys": {
+                "rotation": 44,
+                "scale": 0,
+                "translation": 43
+              },
+              "root_rotation_travel_per_frame": 0.16200271601087424,
+              "root_rotation_travel_radians": 6.966116788467592,
+              "root_translation_path_per_frame": 7.694585440087142,
+              "root_translation_path_source_units": 330.8671739237471,
+              "rotation_travel_per_bone_frame": 0.03959189709873379,
+              "rotation_travel_radians": 127.68386814341649,
+              "sample_frames": [
+                0,
+                22,
+                42,
+                43
+              ],
+              "sampled_repeated_frame": 43
+            },
+            {
+              "clip_index": 77,
+              "frame_count": 75,
+              "repeated_keys": {
+                "rotation": 0,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "root-rotation-travel"
+              ],
+              "root_keys": {
+                "rotation": 75,
+                "scale": 0,
+                "translation": 75
+              },
+              "root_rotation_travel_per_frame": 0.4651814915771861,
+              "root_rotation_travel_radians": 34.42343037671177,
+              "root_translation_path_per_frame": 4.08876334671171,
+              "root_translation_path_source_units": 302.56848765666655,
+              "rotation_travel_per_bone_frame": 0.03451547574623286,
+              "rotation_travel_radians": 191.56089039159235,
+              "sample_frames": [
+                0,
+                37,
+                74
+              ],
+              "sampled_repeated_frame": null
+            },
+            {
+              "clip_index": 117,
+              "frame_count": 100,
+              "repeated_keys": {
+                "rotation": 4,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "root-translation-coverage"
+              ],
+              "root_keys": {
+                "rotation": 65,
+                "scale": 0,
+                "translation": 100
+              },
+              "root_rotation_travel_per_frame": 0.2573593647037136,
+              "root_rotation_travel_radians": 25.478577105667647,
+              "root_translation_path_per_frame": 128.1893208528858,
+              "root_translation_path_source_units": 12690.742764435694,
+              "rotation_travel_per_bone_frame": 0.06646137023388536,
+              "rotation_travel_radians": 493.4756739865988,
+              "sample_frames": [
+                0,
+                50,
+                99
+              ],
+              "sampled_repeated_frame": null
+            }
+          ]
+        },
+        "hierarchy": {
+          "depth_histogram": {
+            "0": 1,
+            "1": 1,
+            "10": 7,
+            "11": 11,
+            "12": 5,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 3,
+            "7": 3,
+            "8": 7,
+            "9": 25
+          },
+          "edges": 74,
+          "leaf_bones": 39,
+          "maximum_children": 12,
+          "maximum_depth": 12,
+          "parent_indices_sha256": "13810ad52d557ba384a4136e31bb383abb00bf27d3257ca0bdd27bfc2eaa0cf7",
+          "roots": 1,
+          "unweighted_bones": 10,
+          "weighted_bones": 65,
+          "weighted_roots": 0
+        },
+        "mesh": {
+          "influence_arity_histogram": {
+            "1": 338,
+            "2": 10293,
+            "4": 1896
+          },
+          "maximum_record_transform_component_difference": 0.0,
+          "palette_indices_sha256": "254d639e3735dc6a8d180475ab3f6ccc99f6983b150bd63d739e52c99af69617",
+          "positive_influence_arity_histogram": {
+            "1": 8888,
+            "2": 3095,
+            "3": 234,
+            "4": 310
+          },
+          "record_layouts": [
+            {
+              "palette_entries": 34,
+              "used_palette_entries": 34,
+              "vertices": 8219
+            },
+            {
+              "palette_entries": 20,
+              "used_palette_entries": 20,
+              "vertices": 1498
+            },
+            {
+              "palette_entries": 31,
+              "used_palette_entries": 31,
+              "vertices": 1896
+            },
+            {
+              "palette_entries": 3,
+              "used_palette_entries": 3,
+              "vertices": 62
+            },
+            {
+              "palette_entries": 3,
+              "used_palette_entries": 3,
+              "vertices": 338
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 338
+            },
+            {
+              "palette_entries": 3,
+              "used_palette_entries": 3,
+              "vertices": 176
+            }
+          ],
+          "record_transforms_within_importer_tolerance": true,
+          "records": 7,
+          "unused_palette_entries": 0,
+          "vertices": 12527
+        },
+        "oracle": {
+          "bind_self_consistency_source_space": {
+            "bind_deformation_vs_identity": {
+              "bones": 75,
+              "components": 1200,
+              "frames": 1,
+              "maximum_absolute_component_error": 6.122547503757698e-05,
+              "maximum_per_bone_rms_component_error": 1.5428000415783946e-05,
+              "rms_component_error": 6.23137430271979e-06
+            },
+            "composed_hierarchy_vs_reader_rest": {
+              "bones": 75,
+              "components": 1200,
+              "frames": 1,
+              "maximum_absolute_component_error": 7.519307442294121e-05,
+              "maximum_per_bone_rms_component_error": 2.041967656975786e-05,
+              "rms_component_error": 8.77166891945536e-06
+            },
+            "inverse_bind_vs_reader_rest": {
+              "bones": 75,
+              "components": 1200,
+              "frames": 1,
+              "maximum_absolute_component_error": 7.839815031474018e-05,
+              "maximum_per_bone_rms_component_error": 2.2928641710757037e-05,
+              "rms_component_error": 9.458805521677999e-06
+            },
+            "skinned_bind_vs_source_vertices": {
+              "frames": 1,
+              "maximum_distance": 1.4256319252400883e-05,
+              "maximum_per_vertex_rms_distance": 1.4256319252400883e-05,
+              "point_samples": 12527,
+              "rms_distance": 6.775609936146153e-06,
+              "vertices": 12527
+            }
+          },
+          "blender_matrix_comparison": null,
+          "blender_vertex_comparison": null,
+          "sampled_pose_and_skin_hashes": [
+            {
+              "clip_index": 6,
+              "frame": 0,
+              "source_global_pose_sha256": "ff3d7f5d40eb15a9f24def27096ae916d8bf8e579b247658f6aa2c37fdd9b60c",
+              "source_skinned_vertices_sha256": "d2bb64ec833fafc230f263e3a11164f8881cca19ca4100ce65dada5d26e354cf"
+            },
+            {
+              "clip_index": 6,
+              "frame": 1,
+              "source_global_pose_sha256": "bccd298f28fe706c531c6e4a32dc114bc8d3683990e1b2ea4b1ddf89fa632bf5",
+              "source_skinned_vertices_sha256": "f14298abe2421f4cf2f4ecbe96445b6c66d1d94755e106bb020dabb660cdbff0"
+            },
+            {
+              "clip_index": 6,
+              "frame": 2,
+              "source_global_pose_sha256": "3379d0cff6d3da04da68fb35895fc2df03579c799a0d1f82fb2154e40b3152c4",
+              "source_skinned_vertices_sha256": "c4236979e0a82074426900038650ab2d480f869a3d22e754f37f23a0cffc24f9"
+            },
+            {
+              "clip_index": 52,
+              "frame": 0,
+              "source_global_pose_sha256": "427ddf793211e1e8643772b5cba85a4f14824f17b21d8e158489f83d0d9f5c0d",
+              "source_skinned_vertices_sha256": "689df1cee03235dd48e600cd481ce77f0cfb8d072f35a069797508a5ff10474f"
+            },
+            {
+              "clip_index": 52,
+              "frame": 22,
+              "source_global_pose_sha256": "8bd40e2a44e5ded8fe0330f523ebcf0ac6533477ecea1ec86adc3276647bc163",
+              "source_skinned_vertices_sha256": "d0d81cb6031b00416adb97319aafe6ba3b650694671dfe45c9377d1ad2fe9a6b"
+            },
+            {
+              "clip_index": 52,
+              "frame": 42,
+              "source_global_pose_sha256": "5eeea5017e9b668d506e5c66e6d5e4316c6438dd63d6977eaabd6ffd1f387e3d",
+              "source_skinned_vertices_sha256": "a7ab2df14740e910324ef49728538c00d50f408cd3e0e8e5735fa68422defc25"
+            },
+            {
+              "clip_index": 52,
+              "frame": 43,
+              "source_global_pose_sha256": "bae137a81810f8e1dffb92d8f01768733f63418f14039188ca7343278f6ce23a",
+              "source_skinned_vertices_sha256": "220f513ed2c909259553ebafeb52ce4a081645cbfab28d129e5e758756980516"
+            },
+            {
+              "clip_index": 77,
+              "frame": 0,
+              "source_global_pose_sha256": "9ff4cccc28ee44e2daaf9f547f383d6f82a356b6a07d20935d9133cfa9f62a1c",
+              "source_skinned_vertices_sha256": "ee94809fe7a417f443079c342b8bab886de95e5eaa636eeac6390fad321b8467"
+            },
+            {
+              "clip_index": 77,
+              "frame": 37,
+              "source_global_pose_sha256": "ea468237d7255de49de48b180cc86248a2c2e6e81914af8ffee0539debb195c7",
+              "source_skinned_vertices_sha256": "30e1090cd0b13cf266df701cfeb051f7d3ddfd9cac7cbfc20e591ecd8d79af92"
+            },
+            {
+              "clip_index": 77,
+              "frame": 74,
+              "source_global_pose_sha256": "63ce37e587bf7e7ed6e87f8853accf21fc1d99137ee34571c5e618f916be5118",
+              "source_skinned_vertices_sha256": "fb5c9f3496a6e456baddc350e6c86f78ef13f940c6d13f0360a010b7d7807fbd"
+            },
+            {
+              "clip_index": 117,
+              "frame": 0,
+              "source_global_pose_sha256": "9dbb9f469f9ff7848b495b7fc1789812dc8e7a127152a1fe7158813b40e8928e",
+              "source_skinned_vertices_sha256": "1e0e8302ac4b7ce0d8018fb2c55e11dd5f6659a078ce9768d399bc7b536c12e4"
+            },
+            {
+              "clip_index": 117,
+              "frame": 50,
+              "source_global_pose_sha256": "314ae433ea6cab35e34683dfe151145241ab5f99280e9ca349e2ab0056d4a1f7",
+              "source_skinned_vertices_sha256": "8ba47210889d4f7a3f2ac5b39f96c28dba3084746eacfaa84cb2195adfc04cf7"
+            },
+            {
+              "clip_index": 117,
+              "frame": 99,
+              "source_global_pose_sha256": "bcc607d0744bd43d227f526732a899a5f6dcfd4eb666864aa13401cbf0634b61",
+              "source_skinned_vertices_sha256": "edda73896f3bf159aa757dda38f45d4e3608326934db87a90af9f24bb782a477"
+            }
+          ]
+        }
+      },
+      "linkage": {
+        "exact-model-stem": 21
+      },
+      "linked_member_occurrences": 21,
+      "model_sha256": "14158e77a52d8ad32845a94d60d4d38322c88eb438f43397666af90353a3ad5d",
+      "oracle_status": "measured",
+      "parser_eligible_candidates": 21
+    },
+    {
+      "animation_sha256": "8b6429a4311c5b8e7a648a04e9ca63fbd76de6321e5c1dbbe85b1239dca79be0",
+      "bones": 91,
+      "clips": 43,
+      "evidence": {
+        "animation": {
+          "coverage_available": {
+            "nonzero_root_rotation_travel": true,
+            "nonzero_root_translation_travel": true,
+            "nonzero_rotation_travel": true,
+            "repeated_source_key": false,
+            "root_rotation_keys": true,
+            "root_translation_keys": true,
+            "source_scale_keys": false
+          },
+          "frame_slots": 3229,
+          "keys": {
+            "rotation": 55747,
+            "scale": 0,
+            "translation": 5714
+          },
+          "repeated_keys": {
+            "rotation": 0,
+            "scale": 0,
+            "translation": 0
+          },
+          "root_keys": {
+            "rotation": 1339,
+            "scale": 0,
+            "translation": 1296
+          },
+          "selected_clips": [
+            {
+              "clip_index": 15,
+              "frame_count": 39,
+              "repeated_keys": {
+                "rotation": 0,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "high-rotation-travel"
+              ],
+              "root_keys": {
+                "rotation": 22,
+                "scale": 0,
+                "translation": 23
+              },
+              "root_rotation_travel_per_frame": 0.025841026837542608,
+              "root_rotation_travel_radians": 0.981959019826619,
+              "root_translation_path_per_frame": 1.1960762425472862,
+              "root_translation_path_source_units": 45.450897216796875,
+              "rotation_travel_per_bone_frame": 0.03461407247595373,
+              "rotation_travel_radians": 119.695462621848,
+              "sample_frames": [
+                0,
+                19,
+                38
+              ],
+              "sampled_repeated_frame": null
+            },
+            {
+              "clip_index": 19,
+              "frame_count": 109,
+              "repeated_keys": {
+                "rotation": 0,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "root-rotation-travel"
+              ],
+              "root_keys": {
+                "rotation": 104,
+                "scale": 0,
+                "translation": 83
+              },
+              "root_rotation_travel_per_frame": 0.16793347119271063,
+              "root_rotation_travel_radians": 18.136814888812747,
+              "root_translation_path_per_frame": 3.501788314473788,
+              "root_translation_path_source_units": 378.1931379631691,
+              "rotation_travel_per_bone_frame": 0.018392892193576104,
+              "rotation_travel_radians": 180.76534447846595,
+              "sample_frames": [
+                0,
+                54,
+                108
+              ],
+              "sampled_repeated_frame": null
+            },
+            {
+              "clip_index": 32,
+              "frame_count": 80,
+              "repeated_keys": {
+                "rotation": 0,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "root-translation-coverage"
+              ],
+              "root_keys": {
+                "rotation": 79,
+                "scale": 0,
+                "translation": 64
+              },
+              "root_rotation_travel_per_frame": 0.05570740104509457,
+              "root_rotation_travel_radians": 4.400884682562471,
+              "root_translation_path_per_frame": 6.451612738803497,
+              "root_translation_path_source_units": 509.6774063654763,
+              "rotation_travel_per_bone_frame": 0.029508719128751127,
+              "rotation_travel_radians": 212.13818181659184,
+              "sample_frames": [
+                0,
+                40,
+                79
+              ],
+              "sampled_repeated_frame": null
+            }
+          ]
+        },
+        "hierarchy": {
+          "depth_histogram": {
+            "0": 1,
+            "1": 1,
+            "10": 13,
+            "11": 17,
+            "12": 11,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 3,
+            "7": 3,
+            "8": 5,
+            "9": 25
+          },
+          "edges": 90,
+          "leaf_bones": 43,
+          "maximum_children": 12,
+          "maximum_depth": 12,
+          "parent_indices_sha256": "6025855b147ef39b812229d8e85709850a1700b0ac77179ba88d4fb23ae5f554",
+          "roots": 1,
+          "unweighted_bones": 9,
+          "weighted_bones": 82,
+          "weighted_roots": 0
+        },
+        "mesh": {
+          "influence_arity_histogram": {
+            "1": 1288,
+            "2": 5583,
+            "4": 1661
+          },
+          "maximum_record_transform_component_difference": 0.0,
+          "palette_indices_sha256": "e699fc825f20980becf3eab703057955b972c80576c28dc4636759eb7e4a60f2",
+          "positive_influence_arity_histogram": {
+            "1": 5068,
+            "2": 3120,
+            "3": 202,
+            "4": 142
+          },
+          "record_layouts": [
+            {
+              "palette_entries": 49,
+              "used_palette_entries": 49,
+              "vertices": 5285
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 290
+            },
+            {
+              "palette_entries": 3,
+              "used_palette_entries": 3,
+              "vertices": 180
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 290
+            },
+            {
+              "palette_entries": 6,
+              "used_palette_entries": 6,
+              "vertices": 56
+            },
+            {
+              "palette_entries": 5,
+              "used_palette_entries": 5,
+              "vertices": 62
+            },
+            {
+              "palette_entries": 32,
+              "used_palette_entries": 32,
+              "vertices": 1661
+            },
+            {
+              "palette_entries": 1,
+              "used_palette_entries": 1,
+              "vertices": 708
+            }
+          ],
+          "record_transforms_within_importer_tolerance": true,
+          "records": 8,
+          "unused_palette_entries": 0,
+          "vertices": 8532
+        },
+        "oracle": {
+          "bind_self_consistency_source_space": {
+            "bind_deformation_vs_identity": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 4.1484523817661004e-05,
+              "maximum_per_bone_rms_component_error": 1.0736011523157842e-05,
+              "rms_component_error": 4.515183934322176e-06
+            },
+            "composed_hierarchy_vs_reader_rest": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 7.239890261701021e-05,
+              "maximum_per_bone_rms_component_error": 1.8637770992285516e-05,
+              "rms_component_error": 7.930999128921477e-06
+            },
+            "inverse_bind_vs_reader_rest": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 8.544853088210402e-05,
+              "maximum_per_bone_rms_component_error": 2.2630569348241677e-05,
+              "rms_component_error": 8.699125356409648e-06
+            },
+            "skinned_bind_vs_source_vertices": {
+              "frames": 1,
+              "maximum_distance": 3.1459851613316804e-05,
+              "maximum_per_vertex_rms_distance": 3.1459851613316804e-05,
+              "point_samples": 8532,
+              "rms_distance": 1.2305527663249476e-05,
+              "vertices": 8532
+            }
+          },
+          "blender_matrix_comparison": null,
+          "blender_vertex_comparison": null,
+          "sampled_pose_and_skin_hashes": [
+            {
+              "clip_index": 15,
+              "frame": 0,
+              "source_global_pose_sha256": "dbc313eb316b7ae0163386100e89cf011ad1ae0ce087ad28041060b33d6fc66f",
+              "source_skinned_vertices_sha256": "a70da2508de6b39e79d219d9dbf376d4bd36a76dae47c8f491c79ca8c8609137"
+            },
+            {
+              "clip_index": 15,
+              "frame": 19,
+              "source_global_pose_sha256": "c0842488ca7908861c9561c8729edc5f2949535a0bdfe87e86567d4da72b57ef",
+              "source_skinned_vertices_sha256": "0a39611193dac58b2bbedc743c75edd89be288ae027ac91149e6a3d72d9c9074"
+            },
+            {
+              "clip_index": 15,
+              "frame": 38,
+              "source_global_pose_sha256": "dbc313eb316b7ae0163386100e89cf011ad1ae0ce087ad28041060b33d6fc66f",
+              "source_skinned_vertices_sha256": "a70da2508de6b39e79d219d9dbf376d4bd36a76dae47c8f491c79ca8c8609137"
+            },
+            {
+              "clip_index": 19,
+              "frame": 0,
+              "source_global_pose_sha256": "c31be8fd972e51304c7cacf2017baef7b0413a3804d92b7efa72b1a2e5d0e1db",
+              "source_skinned_vertices_sha256": "7c740d0550f6000386ab73f7c61014cf4139284103646336c3fc233747c4f9ea"
+            },
+            {
+              "clip_index": 19,
+              "frame": 54,
+              "source_global_pose_sha256": "f42739cd7103083ed44c85aec1dc837a9f20662f9bc4b2d4aa02bd08e90e86c5",
+              "source_skinned_vertices_sha256": "530e9827718de291ad768962b6ff517a8f2aa6e9c4073d5fc4061d98646e7dd5"
+            },
+            {
+              "clip_index": 19,
+              "frame": 108,
+              "source_global_pose_sha256": "5f6efd1b485689c3f4470a676005961db653a6f4234bb40f2fd58ffa3067ff7c",
+              "source_skinned_vertices_sha256": "709b6f171fd315ee31b51c18c5ac8999bc6011abefc3855595951e6e74de8b81"
+            },
+            {
+              "clip_index": 32,
+              "frame": 0,
+              "source_global_pose_sha256": "0b544d0aa30b01096b97c8c67b586c6376399bd802d8a8e80e2a7cb50eb8b4cd",
+              "source_skinned_vertices_sha256": "b0cc25fb7dc702dfaa59e82187d52a3e941c152ab2268d3ab80e1e4d94d6011a"
+            },
+            {
+              "clip_index": 32,
+              "frame": 40,
+              "source_global_pose_sha256": "7d411d0839168288fc2c18a21e054f257b2b4edd283caa86ed76b5463815b89c",
+              "source_skinned_vertices_sha256": "6c795acfbe9fb3211c6a957c0c717abd121065a4a64194796b899393e287b092"
+            },
+            {
+              "clip_index": 32,
+              "frame": 79,
+              "source_global_pose_sha256": "a0789fc3b76daa9c36a9ce8069d39bd273d04c056e3d60cb22f5a0f1f8febfc0",
+              "source_skinned_vertices_sha256": "49344002edd8407637b7653ab7c8b9ba710cc121866ee0e36c42414949281030"
+            }
+          ]
+        }
+      },
+      "linkage": {
+        "exact-model-stem": 5
+      },
+      "linked_member_occurrences": 5,
+      "model_sha256": "24a8d7c360679015ac92e69ad5eaef63ed8cefdb93d5eb14d705d2b289093829",
+      "oracle_status": "measured",
+      "parser_eligible_candidates": 5
+    },
+    {
+      "animation_sha256": "d3904f0be068099c2b9610387d0b71f5cc7a3ecb58fe780d1ae3b83d1de9bdea",
+      "bones": 91,
+      "clips": 43,
+      "evidence": {
+        "animation": {
+          "coverage_available": {
+            "nonzero_root_rotation_travel": true,
+            "nonzero_root_translation_travel": true,
+            "nonzero_rotation_travel": true,
+            "repeated_source_key": true,
+            "root_rotation_keys": true,
+            "root_translation_keys": true,
+            "source_scale_keys": false
+          },
+          "frame_slots": 1976,
+          "keys": {
+            "rotation": 39640,
+            "scale": 0,
+            "translation": 5726
+          },
+          "repeated_keys": {
+            "rotation": 135,
+            "scale": 0,
+            "translation": 0
+          },
+          "root_keys": {
+            "rotation": 1119,
+            "scale": 0,
+            "translation": 1311
+          },
+          "selected_clips": [
+            {
+              "clip_index": 15,
+              "frame_count": 39,
+              "repeated_keys": {
+                "rotation": 14,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "repeated-source-key"
+              ],
+              "root_keys": {
+                "rotation": 22,
+                "scale": 0,
+                "translation": 24
+              },
+              "root_rotation_travel_per_frame": 0.025841027189310622,
+              "root_rotation_travel_radians": 0.9819590331938036,
+              "root_translation_path_per_frame": 1.6320145255640934,
+              "root_translation_path_source_units": 62.01655197143555,
+              "rotation_travel_per_bone_frame": 0.02380792260788986,
+              "rotation_travel_radians": 82.32779637808314,
+              "sample_frames": [
+                0,
+                19,
+                37,
+                38
+              ],
+              "sampled_repeated_frame": 38
+            },
+            {
+              "clip_index": 31,
+              "frame_count": 68,
+              "repeated_keys": {
+                "rotation": 9,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "high-rotation-travel",
+                "root-rotation-travel",
+                "root-translation-coverage"
+              ],
+              "root_keys": {
+                "rotation": 68,
+                "scale": 0,
+                "translation": 66
+              },
+              "root_rotation_travel_per_frame": 0.17607558838800816,
+              "root_rotation_travel_radians": 11.797064421996547,
+              "root_translation_path_per_frame": 6.4443709491540995,
+              "root_translation_path_source_units": 431.77285359332467,
+              "rotation_travel_per_bone_frame": 0.03833304988947835,
+              "rotation_travel_radians": 233.71660517614953,
+              "sample_frames": [
+                0,
+                34,
+                67
+              ],
+              "sampled_repeated_frame": null
+            }
+          ]
+        },
+        "hierarchy": {
+          "depth_histogram": {
+            "0": 1,
+            "1": 1,
+            "10": 13,
+            "11": 17,
+            "12": 11,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 3,
+            "7": 3,
+            "8": 5,
+            "9": 25
+          },
+          "edges": 90,
+          "leaf_bones": 43,
+          "maximum_children": 12,
+          "maximum_depth": 12,
+          "parent_indices_sha256": "1d675c3d24b3611b30b5ebf9e969e6b07a07a3b0934df52bb31498e5422e4def",
+          "roots": 1,
+          "unweighted_bones": 12,
+          "weighted_bones": 79,
+          "weighted_roots": 0
+        },
+        "mesh": {
+          "influence_arity_histogram": {
+            "1": 584,
+            "2": 7945,
+            "4": 2457
+          },
+          "maximum_record_transform_component_difference": 0.0,
+          "palette_indices_sha256": "f28bf0274bfbeb13a4f704a21ff85066bfd90dcd41b6e8507c9c31935c680d55",
+          "positive_influence_arity_histogram": {
+            "1": 9968,
+            "2": 675,
+            "3": 249,
+            "4": 94
+          },
+          "record_layouts": [
+            {
+              "palette_entries": 35,
+              "used_palette_entries": 35,
+              "vertices": 3770
+            },
+            {
+              "palette_entries": 23,
+              "used_palette_entries": 23,
+              "vertices": 4033
+            },
+            {
+              "palette_entries": 28,
+              "used_palette_entries": 28,
+              "vertices": 2457
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 292
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 292
+            },
+            {
+              "palette_entries": 5,
+              "used_palette_entries": 5,
+              "vertices": 52
+            },
+            {
+              "palette_entries": 5,
+              "used_palette_entries": 5,
+              "vertices": 60
+            },
+            {
+              "palette_entries": 3,
+              "used_palette_entries": 3,
+              "vertices": 30
+            }
+          ],
+          "record_transforms_within_importer_tolerance": true,
+          "records": 8,
+          "unused_palette_entries": 0,
+          "vertices": 10986
+        },
+        "oracle": {
+          "bind_self_consistency_source_space": {
+            "bind_deformation_vs_identity": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 3.095420596094638e-05,
+              "maximum_per_bone_rms_component_error": 7.74231806272731e-06,
+              "rms_component_error": 3.318217175950819e-06
+            },
+            "composed_hierarchy_vs_reader_rest": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 0.00012943665441156327,
+              "maximum_per_bone_rms_component_error": 4.140852373751352e-05,
+              "rms_component_error": 2.0547218136403883e-05
+            },
+            "inverse_bind_vs_reader_rest": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 0.00010731602179703259,
+              "maximum_per_bone_rms_component_error": 3.5721115135372155e-05,
+              "rms_component_error": 1.9919495293655184e-05
+            },
+            "skinned_bind_vs_source_vertices": {
+              "frames": 1,
+              "maximum_distance": 3.5395927990620094e-05,
+              "maximum_per_vertex_rms_distance": 3.5395927990620094e-05,
+              "point_samples": 10986,
+              "rms_distance": 1.250734710656898e-05,
+              "vertices": 10986
+            }
+          },
+          "blender_matrix_comparison": null,
+          "blender_vertex_comparison": null,
+          "sampled_pose_and_skin_hashes": [
+            {
+              "clip_index": 15,
+              "frame": 0,
+              "source_global_pose_sha256": "cc8ddc1de3c73711d9901d61ec69e35d92568f9710074679791d312740cdb208",
+              "source_skinned_vertices_sha256": "e1a936eda7cb00d2f597e5839615237cce6a5ed90cb9345cef3f685236310284"
+            },
+            {
+              "clip_index": 15,
+              "frame": 19,
+              "source_global_pose_sha256": "b4107547eb6e675a8aead515c5421fa288c08758971d3fe80132fc51805ff37e",
+              "source_skinned_vertices_sha256": "f0a003ef26998bea73f7e0552a6029909bd85330a449fd9ed0e1b19ef2fec91f"
+            },
+            {
+              "clip_index": 15,
+              "frame": 37,
+              "source_global_pose_sha256": "8af6b50978364473ebd70d74ad38fa10bba5feceaf429b886efa724e2b00733c",
+              "source_skinned_vertices_sha256": "941623112a39a9febebeda932fa00695eed0e632f6133585a59a50e1134806d5"
+            },
+            {
+              "clip_index": 15,
+              "frame": 38,
+              "source_global_pose_sha256": "d4a0802124b53ced177db482d6b155132b4307117c7edfbb2358a5219a466164",
+              "source_skinned_vertices_sha256": "c590f9be7c09a16f3a0601650c9b96bcd24e8d2c0ae9b39cf7fc4b75ed95c205"
+            },
+            {
+              "clip_index": 31,
+              "frame": 0,
+              "source_global_pose_sha256": "829588c91489901fbd1707e00c6b119b2e8985c91427e4454464e12cd37aeede",
+              "source_skinned_vertices_sha256": "cf9993896ba17665f2056082e0104dfe39b9271c7527cffa35f692ed43d67380"
+            },
+            {
+              "clip_index": 31,
+              "frame": 34,
+              "source_global_pose_sha256": "42051dab4cd03cbf64216e98edcf5bc5e2241277beea3d3b30a025b0911ed071",
+              "source_skinned_vertices_sha256": "627da38490a8d70bce3958047d38c662c62467d0f720c13aebd7b3206b5c0933"
+            },
+            {
+              "clip_index": 31,
+              "frame": 67,
+              "source_global_pose_sha256": "ec1bffe38594eb242019c0c78775a8b01c6cbe1dddab9599ecf6611288ed0623",
+              "source_skinned_vertices_sha256": "a7a90abdd68bc09da79bcd0b19751028b0090667c0782d1d68651307b7c201a2"
+            }
+          ]
+        }
+      },
+      "linkage": {
+        "exact-model-stem": 9
+      },
+      "linked_member_occurrences": 9,
+      "model_sha256": "3712379fc907e2b1a94d8100ab93d23ad42c3dd45144420b5f3f609694a4ee72",
+      "oracle_status": "measured",
+      "parser_eligible_candidates": 9
+    },
+    {
+      "animation_sha256": "4c76c5e1d3a99fe83377373458b8b90204a83e73bad9a903e546d0f257c90f76",
+      "bones": 91,
+      "clips": 45,
+      "evidence": {
+        "animation": {
+          "coverage_available": {
+            "nonzero_root_rotation_travel": true,
+            "nonzero_root_translation_travel": true,
+            "nonzero_rotation_travel": true,
+            "repeated_source_key": false,
+            "root_rotation_keys": true,
+            "root_translation_keys": true,
+            "source_scale_keys": false
+          },
+          "frame_slots": 2501,
+          "keys": {
+            "rotation": 46090,
+            "scale": 0,
+            "translation": 5613
+          },
+          "repeated_keys": {
+            "rotation": 0,
+            "scale": 0,
+            "translation": 0
+          },
+          "root_keys": {
+            "rotation": 1101,
+            "scale": 0,
+            "translation": 1204
+          },
+          "selected_clips": [
+            {
+              "clip_index": 18,
+              "frame_count": 68,
+              "repeated_keys": {
+                "rotation": 0,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "high-rotation-travel"
+              ],
+              "root_keys": {
+                "rotation": 42,
+                "scale": 0,
+                "translation": 50
+              },
+              "root_rotation_travel_per_frame": 0.06019389083913307,
+              "root_rotation_travel_radians": 4.032990686221916,
+              "root_translation_path_per_frame": 3.1133379302099407,
+              "root_translation_path_source_units": 208.59364132406603,
+              "rotation_travel_per_bone_frame": 0.05533046303228376,
+              "rotation_travel_radians": 337.3498331078341,
+              "sample_frames": [
+                0,
+                34,
+                67
+              ],
+              "sampled_repeated_frame": null
+            },
+            {
+              "clip_index": 19,
+              "frame_count": 109,
+              "repeated_keys": {
+                "rotation": 0,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "root-rotation-travel"
+              ],
+              "root_keys": {
+                "rotation": 104,
+                "scale": 0,
+                "translation": 79
+              },
+              "root_rotation_travel_per_frame": 0.16889439206189877,
+              "root_rotation_travel_radians": 18.240594342685068,
+              "root_translation_path_per_frame": 3.6252266473984003,
+              "root_translation_path_source_units": 391.5244779190272,
+              "rotation_travel_per_bone_frame": 0.03960166976339207,
+              "rotation_travel_radians": 389.20521043461724,
+              "sample_frames": [
+                0,
+                54,
+                108
+              ],
+              "sampled_repeated_frame": null
+            },
+            {
+              "clip_index": 25,
+              "frame_count": 58,
+              "repeated_keys": {
+                "rotation": 0,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "root-translation-coverage"
+              ],
+              "root_keys": {
+                "rotation": 56,
+                "scale": 0,
+                "translation": 46
+              },
+              "root_rotation_travel_per_frame": 0.12559405723894546,
+              "root_rotation_travel_radians": 7.15886126261989,
+              "root_translation_path_per_frame": 4.672912333101955,
+              "root_translation_path_source_units": 266.35600298681146,
+              "rotation_travel_per_bone_frame": 0.02706800211126728,
+              "rotation_travel_radians": 140.4017269511434,
+              "sample_frames": [
+                0,
+                29,
+                57
+              ],
+              "sampled_repeated_frame": null
+            }
+          ]
+        },
+        "hierarchy": {
+          "depth_histogram": {
+            "0": 1,
+            "1": 1,
+            "10": 13,
+            "11": 17,
+            "12": 11,
+            "2": 3,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 3,
+            "7": 3,
+            "8": 5,
+            "9": 25
+          },
+          "edges": 90,
+          "leaf_bones": 43,
+          "maximum_children": 12,
+          "maximum_depth": 12,
+          "parent_indices_sha256": "e0be86aa031629af85c8e3b8c2ca4070c921362fd5c1b7898efa6cd526494186",
+          "roots": 1,
+          "unweighted_bones": 11,
+          "weighted_bones": 80,
+          "weighted_roots": 0
+        },
+        "mesh": {
+          "influence_arity_histogram": {
+            "1": 404,
+            "2": 7556,
+            "4": 1955
+          },
+          "maximum_record_transform_component_difference": 0.0,
+          "palette_indices_sha256": "42e95a303b8371b86663ad641411cad707d7d437ff1938ab0037398891c8b8fe",
+          "positive_influence_arity_histogram": {
+            "1": 6887,
+            "2": 2531,
+            "3": 424,
+            "4": 73
+          },
+          "record_layouts": [
+            {
+              "palette_entries": 23,
+              "used_palette_entries": 23,
+              "vertices": 4586
+            },
+            {
+              "palette_entries": 33,
+              "used_palette_entries": 33,
+              "vertices": 2652
+            },
+            {
+              "palette_entries": 29,
+              "used_palette_entries": 29,
+              "vertices": 1955
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 202
+            },
+            {
+              "palette_entries": 3,
+              "used_palette_entries": 3,
+              "vertices": 168
+            },
+            {
+              "palette_entries": 4,
+              "used_palette_entries": 4,
+              "vertices": 84
+            },
+            {
+              "palette_entries": 3,
+              "used_palette_entries": 3,
+              "vertices": 66
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 202
+            }
+          ],
+          "record_transforms_within_importer_tolerance": true,
+          "records": 8,
+          "unused_palette_entries": 0,
+          "vertices": 9915
+        },
+        "oracle": {
+          "bind_self_consistency_source_space": {
+            "bind_deformation_vs_identity": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 5.1786469708531864e-05,
+              "maximum_per_bone_rms_component_error": 1.2949436777634393e-05,
+              "rms_component_error": 6.286641359742345e-06
+            },
+            "composed_hierarchy_vs_reader_rest": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 0.00011134138974000507,
+              "maximum_per_bone_rms_component_error": 3.458301344027059e-05,
+              "rms_component_error": 1.4782118058208637e-05
+            },
+            "inverse_bind_vs_reader_rest": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 0.00011182646380802908,
+              "maximum_per_bone_rms_component_error": 3.105385429175992e-05,
+              "rms_component_error": 1.4777155447372652e-05
+            },
+            "skinned_bind_vs_source_vertices": {
+              "frames": 1,
+              "maximum_distance": 2.3491455884371017e-05,
+              "maximum_per_vertex_rms_distance": 2.3491455884371017e-05,
+              "point_samples": 9915,
+              "rms_distance": 1.0055614041209551e-05,
+              "vertices": 9915
+            }
+          },
+          "blender_matrix_comparison": null,
+          "blender_vertex_comparison": null,
+          "sampled_pose_and_skin_hashes": [
+            {
+              "clip_index": 18,
+              "frame": 0,
+              "source_global_pose_sha256": "06a889201d9ef6306cb3b5e9de0d8d6eddfd3156f0de9abc026055f0eccd596b",
+              "source_skinned_vertices_sha256": "e50b20f72e0e0efabf2ef0660fc5b1cb82a554a8661dd0c70ce55fa3b4b77b4d"
+            },
+            {
+              "clip_index": 18,
+              "frame": 34,
+              "source_global_pose_sha256": "b59b5b883b05f9bc17941e52c1504e8c5d4b9f333efff6bf7ff85a82ade0887c",
+              "source_skinned_vertices_sha256": "e443b924a0410c663411d633e718442ec3b399002ec09d5b0e35a12c73d2e0aa"
+            },
+            {
+              "clip_index": 18,
+              "frame": 67,
+              "source_global_pose_sha256": "3908cda3b17ecd0068b95cdb6aa2c5ece1017a83d07b34e4e5217818c87e2aa5",
+              "source_skinned_vertices_sha256": "e2ac7f4cad042640a12683f8eaa0cff8dcff7c9ca853bb7e54a1caaaaeb02ffb"
+            },
+            {
+              "clip_index": 19,
+              "frame": 0,
+              "source_global_pose_sha256": "c49497b60ae85b12ddff5e6663a071fb7e8b6e62a60ccbab02bb99abac22b09c",
+              "source_skinned_vertices_sha256": "28b1b678e4008c4dec5587c3162a0e4e026e85f044851b728b839c7ddd215256"
+            },
+            {
+              "clip_index": 19,
+              "frame": 54,
+              "source_global_pose_sha256": "9b45bb1927511941d4c1994c9bce1f93327e30d5f7b25f6b3732d5dedef63d43",
+              "source_skinned_vertices_sha256": "b60bbf130186c8b804432c9a5efd31d8976fcef3a812aba7f132aa3c0df5686a"
+            },
+            {
+              "clip_index": 19,
+              "frame": 108,
+              "source_global_pose_sha256": "2164df9c17d01b8abb85d3a0e3f36015dd45de89860674b225bf3aa305141a14",
+              "source_skinned_vertices_sha256": "321d16ea427a26122c558a8026c82dc672b3052d3ac6f39262492ae8c3f09e6e"
+            },
+            {
+              "clip_index": 25,
+              "frame": 0,
+              "source_global_pose_sha256": "075d0d8aeae8e54ef2128d81919c4fa3b59e19465fc39ed06ad2b822b1e06645",
+              "source_skinned_vertices_sha256": "343b26cabb222675ac112501af7951f45a15233de75c7fe96bbb3ac812c44d6e"
+            },
+            {
+              "clip_index": 25,
+              "frame": 29,
+              "source_global_pose_sha256": "2e7fb42d297cd2b7d512d3d1d855d4253bdbe6bc35f08d29494cc745c21d60e4",
+              "source_skinned_vertices_sha256": "26c61933ce8f2e148d58f3c572830b93a3919e88e60bfba4c8a9bed86fd1c8b4"
+            },
+            {
+              "clip_index": 25,
+              "frame": 57,
+              "source_global_pose_sha256": "0aa622b4cf22963d6625b16f731e42052ff12361f95d7450ed70e2c21d5d3093",
+              "source_skinned_vertices_sha256": "2e566c96b560aeb8bf1362f6b811283a6fccc7adfe5a880221a56459623beb1e"
+            }
+          ]
+        }
+      },
+      "linkage": {
+        "stripped-numeric-model-stem": 13
+      },
+      "linked_member_occurrences": 13,
+      "model_sha256": "62d88c4b2d6d67e7d36bb08704291d5b6e7c814d5665af7f65377fc1ebca4918",
+      "oracle_status": "measured",
+      "parser_eligible_candidates": 13
+    },
+    {
+      "animation_sha256": "c547554f9773bb07ada05b29631473c15c6dc51724daf5aa007754aede601d1e",
+      "bones": 91,
+      "clips": 45,
+      "evidence": {
+        "animation": {
+          "coverage_available": {
+            "nonzero_root_rotation_travel": true,
+            "nonzero_root_translation_travel": true,
+            "nonzero_rotation_travel": true,
+            "repeated_source_key": true,
+            "root_rotation_keys": true,
+            "root_translation_keys": true,
+            "source_scale_keys": false
+          },
+          "frame_slots": 3335,
+          "keys": {
+            "rotation": 51400,
+            "scale": 0,
+            "translation": 7712
+          },
+          "repeated_keys": {
+            "rotation": 180,
+            "scale": 0,
+            "translation": 0
+          },
+          "root_keys": {
+            "rotation": 1142,
+            "scale": 0,
+            "translation": 1340
+          },
+          "selected_clips": [
+            {
+              "clip_index": 10,
+              "frame_count": 51,
+              "repeated_keys": {
+                "rotation": 4,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "root-translation-coverage"
+              ],
+              "root_keys": {
+                "rotation": 46,
+                "scale": 0,
+                "translation": 44
+              },
+              "root_rotation_travel_per_frame": 0.03575380809416674,
+              "root_rotation_travel_radians": 1.787690404708337,
+              "root_translation_path_per_frame": 14.15887303784531,
+              "root_translation_path_source_units": 707.9436518922655,
+              "rotation_travel_per_bone_frame": 0.016537200192164942,
+              "rotation_travel_radians": 75.24426087435049,
+              "sample_frames": [
+                0,
+                25,
+                50
+              ],
+              "sampled_repeated_frame": null
+            },
+            {
+              "clip_index": 17,
+              "frame_count": 58,
+              "repeated_keys": {
+                "rotation": 14,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "repeated-source-key",
+                "root-rotation-travel"
+              ],
+              "root_keys": {
+                "rotation": 47,
+                "scale": 0,
+                "translation": 45
+              },
+              "root_rotation_travel_per_frame": 0.0944715667795391,
+              "root_rotation_travel_radians": 5.384879306433729,
+              "root_translation_path_per_frame": 2.5790289644098774,
+              "root_translation_path_source_units": 147.00465097136302,
+              "rotation_travel_per_bone_frame": 0.03223966647634901,
+              "rotation_travel_radians": 167.2271500128223,
+              "sample_frames": [
+                0,
+                29,
+                56,
+                57
+              ],
+              "sampled_repeated_frame": 57
+            },
+            {
+              "clip_index": 18,
+              "frame_count": 41,
+              "repeated_keys": {
+                "rotation": 1,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "high-rotation-travel"
+              ],
+              "root_keys": {
+                "rotation": 38,
+                "scale": 0,
+                "translation": 41
+              },
+              "root_rotation_travel_per_frame": 0.06456518697029708,
+              "root_rotation_travel_radians": 2.582607478811883,
+              "root_translation_path_per_frame": 5.3061503887176515,
+              "root_translation_path_source_units": 212.24601554870605,
+              "rotation_travel_per_bone_frame": 0.08919799471771876,
+              "rotation_travel_radians": 324.68070077249627,
+              "sample_frames": [
+                0,
+                20,
+                40
+              ],
+              "sampled_repeated_frame": null
+            }
+          ]
+        },
+        "hierarchy": {
+          "depth_histogram": {
+            "0": 1,
+            "1": 1,
+            "10": 13,
+            "11": 17,
+            "12": 11,
+            "2": 1,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 5,
+            "7": 3,
+            "8": 5,
+            "9": 25
+          },
+          "edges": 90,
+          "leaf_bones": 43,
+          "maximum_children": 12,
+          "maximum_depth": 12,
+          "parent_indices_sha256": "c1ab52e125b283f65e922776d3f6a7a49d65d89d7a49c511e4ab71e4188028ce",
+          "roots": 1,
+          "unweighted_bones": 12,
+          "weighted_bones": 79,
+          "weighted_roots": 0
+        },
+        "mesh": {
+          "influence_arity_histogram": {
+            "1": 628,
+            "2": 5942,
+            "4": 3021
+          },
+          "maximum_record_transform_component_difference": 0.0,
+          "palette_indices_sha256": "ad8bfd337c27644aa121cf4142360b23ddb15953b011d4c25845e1bedef01afb",
+          "positive_influence_arity_histogram": {
+            "1": 7989,
+            "2": 1193,
+            "3": 325,
+            "4": 84
+          },
+          "record_layouts": [
+            {
+              "palette_entries": 26,
+              "used_palette_entries": 26,
+              "vertices": 2332
+            },
+            {
+              "palette_entries": 32,
+              "used_palette_entries": 32,
+              "vertices": 3506
+            },
+            {
+              "palette_entries": 30,
+              "used_palette_entries": 30,
+              "vertices": 2133
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 212
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 212
+            },
+            {
+              "palette_entries": 5,
+              "used_palette_entries": 5,
+              "vertices": 104
+            },
+            {
+              "palette_entries": 10,
+              "used_palette_entries": 10,
+              "vertices": 888
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 204
+            }
+          ],
+          "record_transforms_within_importer_tolerance": true,
+          "records": 8,
+          "unused_palette_entries": 0,
+          "vertices": 9591
+        },
+        "oracle": {
+          "bind_self_consistency_source_space": {
+            "bind_deformation_vs_identity": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 4.3828549670887895e-05,
+              "maximum_per_bone_rms_component_error": 1.096634009626812e-05,
+              "rms_component_error": 4.545216776269207e-06
+            },
+            "composed_hierarchy_vs_reader_rest": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 0.000146259270934479,
+              "maximum_per_bone_rms_component_error": 3.9268437224188255e-05,
+              "rms_component_error": 1.4142032284673988e-05
+            },
+            "inverse_bind_vs_reader_rest": {
+              "bones": 91,
+              "components": 1456,
+              "frames": 1,
+              "maximum_absolute_component_error": 0.00011864932199046052,
+              "maximum_per_bone_rms_component_error": 3.249269146754872e-05,
+              "rms_component_error": 1.3545652398523505e-05
+            },
+            "skinned_bind_vs_source_vertices": {
+              "frames": 1,
+              "maximum_distance": 3.874216405665261e-05,
+              "maximum_per_vertex_rms_distance": 3.874216405665261e-05,
+              "point_samples": 9591,
+              "rms_distance": 1.343353065733815e-05,
+              "vertices": 9591
+            }
+          },
+          "blender_matrix_comparison": null,
+          "blender_vertex_comparison": null,
+          "sampled_pose_and_skin_hashes": [
+            {
+              "clip_index": 10,
+              "frame": 0,
+              "source_global_pose_sha256": "662053dd4257839d54d74172530cf9aeb4be37ee1ba695a56b2e4b02dcfdd29a",
+              "source_skinned_vertices_sha256": "5c840d30954e102fcb4dde2699565c24eb84458d78c3e0b79beceb4a16a9972d"
+            },
+            {
+              "clip_index": 10,
+              "frame": 25,
+              "source_global_pose_sha256": "be8ca52a03815c97e588aec9096565bbd16957b83712dd8300de9f94e3794a3e",
+              "source_skinned_vertices_sha256": "f17e323fe1679204b33c2c44648cccd756d16f11428104831b9e8b58ea957e13"
+            },
+            {
+              "clip_index": 10,
+              "frame": 50,
+              "source_global_pose_sha256": "ef45bbc2cb8c14be5e2cc8d28a3fb5197445349751482986a114de6fb3bf2e43",
+              "source_skinned_vertices_sha256": "3fc041cb66d0e3881a6b6793b0fd05ee5e53ded6d7444ea18b90176f1de1f6a9"
+            },
+            {
+              "clip_index": 17,
+              "frame": 0,
+              "source_global_pose_sha256": "817f5063096f6321835330bdab64d72777f13bb5a579742f5445532c91737b2a",
+              "source_skinned_vertices_sha256": "896a233ea5f35f96737c3bdd24f191eb362319753bed93ea25131cdcbcd19267"
+            },
+            {
+              "clip_index": 17,
+              "frame": 29,
+              "source_global_pose_sha256": "4b4b1c0ce71132bf370a2faeb467fb2799fc2d61a67d477c3abd1a8c4489f895",
+              "source_skinned_vertices_sha256": "a4ea3c10cfa70efe70acc78a473314f0c3243fe6b4174988684e13a6df19d437"
+            },
+            {
+              "clip_index": 17,
+              "frame": 56,
+              "source_global_pose_sha256": "7d8dfafdb3a6a0b9a03055c98d2c346e952079d57a29acd701641f67b9971660",
+              "source_skinned_vertices_sha256": "d99c6f1c0d9ebcced7227bf845fbcaa60481d7ba91c50f8fab2e68d2ffea4e7f"
+            },
+            {
+              "clip_index": 17,
+              "frame": 57,
+              "source_global_pose_sha256": "1d95b33c386894862c709fbfe3de15565b8fada141a53ab16193a7deb03e0966",
+              "source_skinned_vertices_sha256": "e2381a725807d21d4315ad43fa6d6c3e5bbcd1830681b9eb8b2b8515c6b80e16"
+            },
+            {
+              "clip_index": 18,
+              "frame": 0,
+              "source_global_pose_sha256": "cd682ac6651cfded8f2459c50709c1ef9609d44d740ee44a242829427f2e27ef",
+              "source_skinned_vertices_sha256": "713ffc19cd876b66589a03ce53a96b912d29fc0f9a592bbc95c20709be988cca"
+            },
+            {
+              "clip_index": 18,
+              "frame": 20,
+              "source_global_pose_sha256": "b3c75b4bba333deb0e0ed997bf03c0aaf3fc807c4aef3eb88f2f2ca7833454d0",
+              "source_skinned_vertices_sha256": "566f29736d202bf738558bfb747da5fe77eb0e981372a0c462823fceb981078f"
+            },
+            {
+              "clip_index": 18,
+              "frame": 40,
+              "source_global_pose_sha256": "2406da2e2e2a740ade027f1aa5652b9d2e632997d63e106c91899ef1ac039896",
+              "source_skinned_vertices_sha256": "ff0e1046f56a5fb1b0e8eb8a1a1ca17d63de8d35fd6990ee8863c2d1475876de"
+            }
+          ]
+        }
+      },
+      "linkage": {
+        "exact-model-stem": 9
+      },
+      "linked_member_occurrences": 9,
+      "model_sha256": "9f4c3bfe0a331012193af0cc1bb274945a1a64d807041bae4eda66c2f1456d7c",
+      "oracle_status": "measured",
+      "parser_eligible_candidates": 9
+    },
+    {
+      "animation_sha256": "723c66c02154cd172507627d7055fae25e94fc069f120c286a3430ddd5a021ff",
+      "bones": 94,
+      "clips": 117,
+      "evidence": {
+        "animation": {
+          "coverage_available": {
+            "nonzero_root_rotation_travel": false,
+            "nonzero_root_translation_travel": false,
+            "nonzero_rotation_travel": true,
+            "repeated_source_key": true,
+            "root_rotation_keys": true,
+            "root_translation_keys": true,
+            "source_scale_keys": false
+          },
+          "frame_slots": 7864,
+          "keys": {
+            "rotation": 190544,
+            "scale": 0,
+            "translation": 18170
+          },
+          "repeated_keys": {
+            "rotation": 511,
+            "scale": 0,
+            "translation": 0
+          },
+          "root_keys": {
+            "rotation": 194,
+            "scale": 0,
+            "translation": 194
+          },
+          "selected_clips": [
+            {
+              "clip_index": 0,
+              "frame_count": 80,
+              "repeated_keys": {
+                "rotation": 11,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "root-translation-coverage"
+              ],
+              "root_keys": {
+                "rotation": 2,
+                "scale": 0,
+                "translation": 2
+              },
+              "root_rotation_travel_per_frame": 0.0,
+              "root_rotation_travel_radians": 0.0,
+              "root_translation_path_per_frame": 0.0,
+              "root_translation_path_source_units": 0.0,
+              "rotation_travel_per_bone_frame": 0.00633926868112794,
+              "rotation_travel_radians": 47.07540922605608,
+              "sample_frames": [
+                0,
+                40,
+                79
+              ],
+              "sampled_repeated_frame": null
+            },
+            {
+              "clip_index": 5,
+              "frame_count": 3,
+              "repeated_keys": {
+                "rotation": 51,
+                "scale": 0,
+                "translation": 0
+              },
+              "roles": [
+                "high-rotation-travel",
+                "repeated-source-key"
+              ],
+              "root_keys": {
+                "rotation": 2,
+                "scale": 0,
+                "translation": 2
+              },
+              "root_rotation_travel_per_frame": 0.0,
+              "root_rotation_travel_radians": 0.0,
+              "root_translation_path_per_frame": 0.0,
+              "root_translation_path_source_units": 0.0,
+              "rotation_travel_per_bone_frame": 0.10263809816250133,
+              "rotation_travel_radians": 19.29596245455025,
+              "sample_frames": [
+                0,
+                1,
+                2
+              ],
+              "sampled_repeated_frame": 2
+            }
+          ]
+        },
+        "hierarchy": {
+          "depth_histogram": {
+            "0": 1,
+            "1": 2,
+            "10": 25,
+            "11": 13,
+            "12": 17,
+            "13": 11,
+            "2": 1,
+            "3": 3,
+            "4": 3,
+            "5": 3,
+            "6": 3,
+            "7": 3,
+            "8": 3,
+            "9": 6
+          },
+          "edges": 93,
+          "leaf_bones": 45,
+          "maximum_children": 12,
+          "maximum_depth": 13,
+          "parent_indices_sha256": "b8ce71075d411769a19f7d83088f4b45e093cce11c854d7a0a8af2243354c95b",
+          "roots": 1,
+          "unweighted_bones": 12,
+          "weighted_bones": 82,
+          "weighted_roots": 0
+        },
+        "mesh": {
+          "influence_arity_histogram": {
+            "1": 584,
+            "2": 7064,
+            "4": 1854
+          },
+          "maximum_record_transform_component_difference": 0.0,
+          "palette_indices_sha256": "193305152a1a90594bf276453811a49b2f4fccaed11c99be672c82fc7214775d",
+          "positive_influence_arity_histogram": {
+            "1": 7427,
+            "2": 1605,
+            "3": 398,
+            "4": 72
+          },
+          "record_layouts": [
+            {
+              "palette_entries": 34,
+              "used_palette_entries": 34,
+              "vertices": 1947
+            },
+            {
+              "palette_entries": 23,
+              "used_palette_entries": 23,
+              "vertices": 2571
+            },
+            {
+              "palette_entries": 33,
+              "used_palette_entries": 33,
+              "vertices": 2266
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 292
+            },
+            {
+              "palette_entries": 4,
+              "used_palette_entries": 4,
+              "vertices": 280
+            },
+            {
+              "palette_entries": 31,
+              "used_palette_entries": 31,
+              "vertices": 1854
+            },
+            {
+              "palette_entries": 2,
+              "used_palette_entries": 2,
+              "vertices": 292
+            }
+          ],
+          "record_transforms_within_importer_tolerance": true,
+          "records": 7,
+          "unused_palette_entries": 0,
+          "vertices": 9502
+        },
+        "oracle": {
+          "bind_self_consistency_source_space": {
+            "bind_deformation_vs_identity": {
+              "bones": 94,
+              "components": 1504,
+              "frames": 1,
+              "maximum_absolute_component_error": 2.82598928017546e-05,
+              "maximum_per_bone_rms_component_error": 7.069347180253352e-06,
+              "rms_component_error": 2.3150502331431946e-06
+            },
+            "composed_hierarchy_vs_reader_rest": {
+              "bones": 94,
+              "components": 1504,
+              "frames": 1,
+              "maximum_absolute_component_error": 0.00013141699058394352,
+              "maximum_per_bone_rms_component_error": 4.098527815315848e-05,
+              "rms_component_error": 1.740545249489809e-05
+            },
+            "inverse_bind_vs_reader_rest": {
+              "bones": 94,
+              "components": 1504,
+              "frames": 1,
+              "maximum_absolute_component_error": 0.00013074945233881863,
+              "maximum_per_bone_rms_component_error": 3.730131670528896e-05,
+              "rms_component_error": 1.66036390190721e-05
+            },
+            "skinned_bind_vs_source_vertices": {
+              "frames": 1,
+              "maximum_distance": 2.6026039162761868e-05,
+              "maximum_per_vertex_rms_distance": 2.6026039162761868e-05,
+              "point_samples": 9502,
+              "rms_distance": 9.639672162274757e-06,
+              "vertices": 9502
+            }
+          },
+          "blender_matrix_comparison": null,
+          "blender_vertex_comparison": null,
+          "sampled_pose_and_skin_hashes": [
+            {
+              "clip_index": 0,
+              "frame": 0,
+              "source_global_pose_sha256": "a8cab60105b6f029c7d5a269316da2d3c4f2d43332b5a19927d7dc9275e45a32",
+              "source_skinned_vertices_sha256": "0ccf7fc5371582d3fff2be3317133f6bd93e82818e2ceb7d0bdb9264f5402500"
+            },
+            {
+              "clip_index": 0,
+              "frame": 40,
+              "source_global_pose_sha256": "0246a5b3500de7f80fefa499fa8e5ecb9e11246ece2b5df0c6d02ef4af52e71d",
+              "source_skinned_vertices_sha256": "a2ff6a8776c41c5fff990eceb60c3609d29d8fbe082f4b2d390ed6ea3fe16a33"
+            },
+            {
+              "clip_index": 0,
+              "frame": 79,
+              "source_global_pose_sha256": "572de1933cc139ec6be9689211df7d5709e210934128a4049a9187374ddd473a",
+              "source_skinned_vertices_sha256": "f404647b8b54bfd08930d74d14d1390452577d6c64dba19806b7cd24ad7003b1"
+            },
+            {
+              "clip_index": 5,
+              "frame": 0,
+              "source_global_pose_sha256": "09c1f6108e2b66954bba2bc0580783249b9fc3e11660cdcff1109613944f8f15",
+              "source_skinned_vertices_sha256": "25208c84c00dc941f443d0219c1a1b072fd6b01747af27ca125643796c94f541"
+            },
+            {
+              "clip_index": 5,
+              "frame": 1,
+              "source_global_pose_sha256": "2ffb2587310f5b51ba769aed5f131807e8db4d80d89ee6402ebf455fc6334ce2",
+              "source_skinned_vertices_sha256": "0280030560df551d718f023e0ed551998aba98d4e987fbd1e934e6b20f836892"
+            },
+            {
+              "clip_index": 5,
+              "frame": 2,
+              "source_global_pose_sha256": "7001b72f38512baa6a204b859b36d070a3d8e5233f1d8a32f9894bddd473e565",
+              "source_skinned_vertices_sha256": "4f4c28b3985bf98ece99a2579526fae2d98556a575d78571e244441c564a3fc9"
+            }
+          ]
+        }
+      },
+      "linkage": {
+        "stripped-numeric-model-stem": 14
+      },
+      "linked_member_occurrences": 14,
+      "model_sha256": "9d61614871a68dd11273d6ecd40f836c342e1956274ae40e35c510525b2f61ea",
+      "oracle_status": "measured",
+      "parser_eligible_candidates": 14
+    }
+  ],
+  "schema": "n3.deformation-evidence-matrix",
+  "scope": {
+    "covered_shapes": [
+      {
+        "bones": 75,
+        "clips": 162
+      },
+      {
+        "bones": 91,
+        "clips": 43
+      },
+      {
+        "bones": 91,
+        "clips": 45
+      },
+      {
+        "bones": 94,
+        "clips": 117
+      }
+    ],
+    "meaning": "parser-eligible and source-space oracle only; Blender and runtime unverified",
+    "requested_shapes": [
+      {
+        "bones": 75,
+        "clips": 162
+      },
+      {
+        "bones": 91,
+        "clips": 43
+      },
+      {
+        "bones": 91,
+        "clips": 45
+      },
+      {
+        "bones": 94,
+        "clips": 117
+      }
+    ]
+  },
+  "shared_animation_members": [
+    {
+      "animation_parser": {
+        "bones": null,
+        "clips": null,
+        "status": "ba-inverse-bind-profile"
+      },
+      "animation_sha256": "1d09b7bca5de0b1d26f17a906b964062099c015abe8972f5e07a39f5071edec9",
+      "candidate_gates": {
+        "bm-unsupported-header": 72
+      },
+      "linkage": {
+        "stripped-numeric-model-stem": 72
+      },
+      "member_occurrences": 12,
+      "member_outcome_mixes": [
+        {
+          "candidate_gates": {
+            "bm-unsupported-header": 6
+          },
+          "member_occurrences": 12
+        }
+      ],
+      "unique_model_payloads": 3
+    },
+    {
+      "animation_parser": {
+        "bones": 15,
+        "clips": 40,
+        "status": "accepted"
+      },
+      "animation_sha256": "2a4acedc5f8ca7cc68353001d7d019e790dbbf758e7abb42526dd99a42e5bf3c",
+      "candidate_gates": {
+        "bm-unsupported-header": 10
+      },
+      "linkage": {
+        "exact-model-stem": 10
+      },
+      "member_occurrences": 5,
+      "member_outcome_mixes": [
+        {
+          "candidate_gates": {
+            "bm-unsupported-header": 2
+          },
+          "member_occurrences": 5
+        }
+      ],
+      "unique_model_payloads": 1
+    },
+    {
+      "animation_parser": {
+        "bones": 24,
+        "clips": 32,
+        "status": "accepted"
+      },
+      "animation_sha256": "b820375c4f34701271621970fa9dd525b7552c4ef1bdf68caa67f27c58c62e8e",
+      "candidate_gates": {
+        "bm-unsupported-header": 8
+      },
+      "linkage": {
+        "exact-model-stem": 8
+      },
+      "member_occurrences": 2,
+      "member_outcome_mixes": [
+        {
+          "candidate_gates": {
+            "bm-unsupported-header": 4
+          },
+          "member_occurrences": 2
+        }
+      ],
+      "unique_model_payloads": 1
+    },
+    {
+      "animation_parser": {
+        "bones": 32,
+        "clips": 61,
+        "status": "accepted"
+      },
+      "animation_sha256": "cc8f2342879b0c1403ca5726347ebd0b7d41f999d1878c3df41da7c5db9a0dfc",
+      "candidate_gates": {
+        "bm-unsupported-header": 14
+      },
+      "linkage": {
+        "exact-model-stem": 14
+      },
+      "member_occurrences": 7,
+      "member_outcome_mixes": [
+        {
+          "candidate_gates": {
+            "bm-unsupported-header": 2
+          },
+          "member_occurrences": 7
+        }
+      ],
+      "unique_model_payloads": 1
+    }
+  ],
+  "target_candidate_gates": {
+    "accepted": 71,
+    "bm-weights-without-bone-indices": 4
+  },
+  "target_rejections": [
+    {
+      "animation_parser": {
+        "bones": 91,
+        "clips": 43,
+        "status": "accepted"
+      },
+      "animation_sha256": "cf81046e0a5f62e6055563fa5b604b3a2f467119b176b8d0eeb660873e048be8",
+      "candidate_gate": "bm-weights-without-bone-indices",
+      "candidates": 4,
+      "declared_bones": 91,
+      "declared_clips": 43,
+      "linkage": {
+        "exact-model-stem": 4
+      },
+      "model_sha256": "2edcf1b0ef0230c9b79c94a0df8432b552a698d76f4d03ee90569e53dc39f0b2"
+    }
+  ],
+  "version": 1
+}

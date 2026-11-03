@@ -310,6 +310,49 @@ after otherwise traversable tracks and seven use inverse-bind matrices outside
 the current orthonormal-affine hierarchy profile. They remain explicit
 unsupported profiles; neither is skipped or accepted through a fallback.
 
+The complete 0.14.0 read-profile scan measured these separate populations:
+
+| Animation population | Accepted | Trailing data | Inverse-bind profile | Unclassified | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Unique payloads | 49 | 11 | 7 | 0 | 67 |
+| Member occurrences | 565 | 57 | 63 | 0 | 685 |
+
+Fixed-field padding is counted only for accepted animations. Tail bytes are
+the bytes after the first NUL, including zero and nonzero bytes; their contents
+are not published.
+
+| Accepted animation population | Field | Fields | Tail bytes | Fields with nonzero tail | Nonzero tail bytes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Unique payloads | Bone name | 3,109 | 749,373 | 1,747 | 194,837 |
+| Unique payloads | Parent name | 3,109 | 754,486 | 1,779 | 187,800 |
+| Member occurrences | Bone name | 31,817 | 7,668,786 | 17,986 | 1,987,450 |
+| Member occurrences | Parent name | 31,817 | 7,718,690 | 18,198 | 1,913,366 |
+
+The aggregate-only baseline is `docs\snapshots\character-animation-0.14.0.json`.
+Its `n3.character-corpus-snapshot` envelope is schema version `1`, has
+`complete: true`, and has SHA-256
+`dfebfcd60b38d090b6cca0d36ffc8286712714d3be0ceacc308946563b28240a`.
+The source manifest is now the ungated `0.14.1` candidate; `0.14.0` in the
+snapshot filename names the historical read profile, not a completed
+`0.14.1` release. From the source checkout, reproduce the local comparison:
+
+```powershell
+python -B tools\character_corpus_report.py '<owned-packed-resource-root>' --check docs\snapshots\character-animation-0.14.0.json
+```
+
+Two independent runs returned `match`, no changes, and identical 103-byte
+JSON with SHA-256
+`3b0a36d794e247105482c80952a14a90626630af5b6d6ad23b338f1d2999c02b`.
+The original comparison used recomp HEAD
+`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`; the closeout recheck uses
+`74897d56dfc9ed853a752a4ffd853040d63526a4`. Both checkouts contain
+uncommitted integration changes, so these identify base commits, not clean
+release inputs. The report tool and snapshot are source-checkout files and
+are not shipped in the extension ZIP. See [the release procedure](RELEASE.md)
+for the byte-comparison command and remaining gates.
+This character and attachment inventory is not a complete release, writer,
+staging, visual, or in-game gate.
+
 Animation linkage is filename-derived but now recorded explicitly on every
 candidate:
 
@@ -380,6 +423,247 @@ The full `C_LP_KF1` all-clip background validation on Blender 5.2.2 creates
 in 0.581 seconds. A separate 91-bone/43-clip profile also passes save/reopen.
 These are local performance measurements, not format semantics.
 
+### Structured character rejection diagnostics
+
+`N3FormatError` remains a `ValueError` with unchanged arguments and message. Its
+optional `code` is a stable string or `None`; callers must not infer a code
+from the message. The currently assigned codes are:
+
+| Code | Exact rejection |
+| --- | --- |
+| `ba-trailing-data` | The strict character `.ba` reader traversed all declared tracks but found bytes remaining after them. |
+| `ba-inverse-bind-profile` | A finite inverse-bind matrix fails the current affine, normalized-rotation, or orthogonal-rotation profile. Non-finite matrices are not classified as this profile. |
+| `bm-unsupported-header` | The `.bm` header size or its signature, field count, marker, or reserved field is outside the supported header profiles. A truncated header is not classified as this code. |
+| `bm-invalid-mesh-record` | A mesh record at the expected offset fails the bounded record-header, name, or material-extent check. Other record and stream failures, including failure to locate a subsequent record, are not automatically assigned this code. |
+| `bm-weights-without-bone-indices` | A marker-2 mesh record has a weight stream but no recognized bone-index stream. Other influence and weight errors remain distinct. |
+| `character-non-marker-2` | The complete character candidate loader parsed a model whose marker is not `2`; the current `.bm` reader accepts only markers `1` and `2`. |
+| `skin-parse` | The detailed character inventory classified an `N3FormatError` while parsing a `.skin` descriptor. This is an inventory outcome code, not a claim that `parse_skin()` itself assigned the code. |
+
+Other `N3FormatError` instances remain unclassified (`code is None`) unless a
+specific rejection site assigns a code. The optional code does not establish a
+new supported format or relax the existing profile gates.
+
+`n3_blender.character.inventory_character_package_detailed()` returns a
+`CharacterInventory` with sorted `candidates` and one `outcomes` entry per
+`.skin` member in resource package order. Each outcome retains the
+`skin_entry`, including its index, so duplicate member names remain
+distinguishable. Its `status` is `candidate`,
+`skin-parse`, `model-unresolved`, `model-not-bm`, `model-lookup-error`, or
+`dependency-lookup-error`. For unresolved models, `model_reference`,
+`model_lookup_status` (`missing` or `ambiguous`), and `model_matches` preserve
+the lookup result. Parse and lookup failures retain `error_message` and the
+optional `error_code`; `skin-parse` also retains any underlying parser code
+as `source_error_code`. Uncoded lookup errors stay uncoded. Other exception
+types propagate. A `candidate` can still have missing or ambiguous
+dependencies, which remain on the candidate rather than being treated as a
+successful complete load.
+
+The existing `inventory_character_package()` returns the same candidate tuple
+as before, ordered by dependency completeness, case-folded name, then
+descriptor entry index. It continues to propagate lookup exceptions that were
+not previously skipped. `load_character_candidate(package_pair, candidate)`
+exposes the existing complete model, influence, animation, palette, and texture
+gate for one candidate; inventory alone does not run that gate.
+
+### Aggregate character corpus-report contract
+
+`n3_blender.corpus_report` and `tools/character_corpus_report.py` are
+standard-library, `bpy`-independent, read-only tools. Members are inspected in
+memory and never extracted. Output contains aggregate counts, fixed profile and
+diagnostic identifiers, and SHA-256 multiset fingerprints; it contains no
+retail bytes, raw exception messages, package/member/bone names, or absolute
+host paths. The `0.14.0` character-animation snapshot above records the
+reviewed aggregate baseline, not a complete release gate.
+
+On Windows, for example:
+
+```powershell
+python tools\character_corpus_report.py '<owned-packed-resource-root>'
+python tools\character_corpus_report.py '<owned-packed-resource-root>' --snapshot
+python tools\character_corpus_report.py '<owned-packed-resource-root>' --compare '<snapshot-file>'
+python tools\character_corpus_report.py '<owned-packed-resource-root>' --attachment-pair 'relative\resource.pak' 'relative\texture.pak'
+```
+
+The first command writes an `n3.character-corpus-report`, version `1`, to
+stdout. `--snapshot` instead writes a version-`1`
+`n3.character-corpus-snapshot` envelope containing the complete report; it
+does not write a file itself. `--compare` (or its `--check` alias) reads such a
+snapshot and writes an `n3.character-corpus-comparison`, version `1`, with
+`match` or `drift` and a
+sorted field-level `changes` list. All normal and error stdout is JSON; help
+and diagnostics are on stderr. CLI JSON uses ASCII with LF line endings for
+byte-reproducible output. Exit codes are `0` for success or a match, `1`
+for validated drift, and `2` for invalid input, incomplete discovery/reading,
+or an unclassified error. An incomplete scan emits its incomplete report,
+not a success-shaped snapshot or comparison. Missing animation or texture
+dependencies and known unsupported profiles are *classified outcomes*, not
+automatically an incomplete scan.
+
+Discovery recursively pairs case-insensitive `*_char_res.pak` and
+`*_char_tex.pak` names **in the same directory**, without basename fallback
+across directories. Both orphan roles and duplicate case-folded siblings are
+counted. No character pairs, an orphan or ambiguous family, an unreadable or
+unsupported package, an inaccessible directory, a skipped symbolic
+link/reparse point, or an invalid explicit selection makes the report
+incomplete. The selected root and its ancestors, scanned directories, and
+selected files are checked for links/reparse points; file identity is checked
+around opening. PAK reader size and member bounds remain in force. The
+discovery deliberately does not follow links or extract an archive.
+
+For bounded attachment *inventory only*, discovery also looks for the known
+`res_weapons.pak` / `tex_weapons.pak` pair and the literal
+`res_accessories.pak` / `tex_accessories.pak` and
+`res_accessory.pak` / `tex_accessory.pak` name candidates. These are selection
+hints, not evidence that an asset belongs to a character or bone. An explicit
+`--attachment-pair` can select other resource/texture archives beneath the
+root, with relative arguments interpreted from that root. Identical repeated
+selections are deduplicated; conflicting file reuse is invalid. The detailed
+descriptor inventory records attachment outcomes, while the existing static
+inventory supplies issue-stage, unpaired-model, opaque-member, and dependency
+counts. The static inventory can retain a candidate after a texture-lookup
+issue that the detailed inventory rejects; these are intentionally separate
+counts. No attachment load gate, socket, local transform, or relationship is
+inferred.
+
+The report's counted populations are intentionally distinct:
+
+- `character.descriptors.rows` is a sorted, multiplicity-compressed table
+  covering **every** `.skin` occurrence in each successfully read pair.
+  Status, model lookup, stable diagnostic, animation linkage, missing
+  required/optional texture flags, ambiguous texture flag, and complete-load
+  gate outcome are recorded together. Duplicate descriptors remain multiple
+  occurrences even if their names or payload hashes coincide. Fixed status,
+  linkage, rejection, and error buckets are present even when zero.
+- Candidates use the existing exact-then-numeric animation lookup, including
+  separately counted ambiguous exact and ambiguous numeric results. Texture
+  reference counts preserve repeated references; `resolved_texture_members`
+  counts distinct member occurrences per candidate. An absent optional
+  cubemap does not block the gate, but any ambiguous texture, including an
+  optional cubemap, does. Only dependency-complete candidates are passed to
+  `load_character_candidate`; `not-attempted` is not a strict-gate rejection.
+- Every `.ba` member occurrence is parsed through `n3.ba.character-v1`,
+  including members not linked by a candidate. `occurrence_profile` counts
+  all members; `unique_profile` and `accepted_unique_stats` count each
+  distinct payload hash once. `accepted_occurrence_stats` weights the same
+  structural statistics by member occurrences. Known trailing-data and
+  inverse-bind rejections have fixed buckets; any other error is
+  `unclassified` and prevents a successful gate. `bone_clip_profiles` groups
+  accepted unique payloads and occurrences by their exact bone/clip counts.
+- A **shared member** is one package member occurrence targeted by more than
+  one parsed descriptor/model candidate. An **inventory-unreferenced member**
+  is targeted by none of those candidates, not a claim that the game never
+  uses it. Link-count buckets distinguish `0`, `1`, `2`, `3-4`, and `5+`;
+  `member_link_multiplicity` also records the exact sorted link-count
+  distribution.
+  The referenced and unreferenced *unique-payload* populations can overlap
+  when the same bytes occur in multiple members; the exclusively unreferenced
+  count removes that overlap.
+- Animation statistics count bones, clips, source-frame slots, per-bone tracks,
+  translation/rotation/scale keys, consecutive repeated-frame keys and affected
+  tracks, root-channel keys, hierarchy edges and depth buckets. A repeated key
+  is each extra adjacent key with the same frame. Fixed name/parent padding
+  counts fields, all bytes following the first NUL, fields with nonzero tail
+  bytes, and those nonzero bytes; padding contents are never emitted. Model
+  statistics count candidate occurrences separately from accepted unique model
+  payloads, with mesh records, vertices, palette entries actually used by
+  positive weights, influence arities, and zero/nonzero weights. Candidate
+  deformation counts weighted and unweighted animation bones and root bones,
+  without labeling unweighted bones as sockets or helpers.
+- Character `.bin` companions retain only member/unique-hash counts, total
+  sizes, bounded printable-run counts and maximum length, alignment counts,
+  and a fingerprint. Printable text, header words, decoded chunks, and signal
+  semantics are not exported.
+
+All fingerprints are SHA-256 of a domain-separated multiset: start with ASCII
+`n3.character-corpus.multiset-v1` followed by NUL, serialize each record as
+ASCII JSON with sorted keys and compact separators, sort those byte strings,
+then append each as an eight-byte big-endian length and its bytes. Duplicate
+records are appended repeatedly. Pair records contain the resource and
+texture archive hashes; model, animation, companion, and attachment-member
+records additionally contain their payload hash and fixed category or link
+count as applicable. Descriptor records contain the pair and descriptor
+hashes, sorted matched-model and resolved-texture hashes, the fixed outcome
+tuple, sanitized source diagnostic, and linked animation hash or null.
+Candidate fingerprints use the candidate subset of those records. Names and
+paths are never serialized into a report. Archive hashes are intentionally
+part of the fingerprint, so changed archive bytes or member ordering are
+visible even when aggregate counts happen to agree.
+
+`validate_report()` and `validate_snapshot()` enforce the exact versioned
+shape, fixed buckets and safe identifier vocabulary, sorted unique rows,
+nonnegative integer types, hash syntax, completeness, and cross-section sum
+invariants. They check, among other things, pair and descriptor accounting,
+candidate/dependency/gate totals, member versus unique profile counts,
+referenced/shared/unreferenced linkage, hierarchy and padding totals, and
+palette/weight arities. Versioned reader-profile identifiers with the same
+known prefixes remain valid comparison values so a profile change is drift
+rather than silently normalized. Unknown fields, malformed or duplicate JSON
+keys, unsupported schema versions, and incomplete snapshots are rejected.
+Only validated scalar fields and fixed schema paths enter a comparison; an
+untrusted snapshot cannot inject arbitrary field names, package names, paths,
+or exception text into the diff. The snapshot reader is bounded to 32 MiB of
+UTF-8 JSON.
+
+### Synthetic corpus-report coverage matrix
+
+The following matrix describes redistributable synthetic fixtures and injected
+failures, not private-corpus or in-game evidence. `C.` abbreviates
+`tests.test_corpus_report.CorpusReportTests.test_`; `A.`, `M.`, and `H.`
+abbreviate the corresponding `test_` methods in
+`tests.test_animation.AnimationCompanionTests`, `tests.test_model.ModelTests`,
+and `tests.test_character.CharacterInventoryTests`. Tests create only local
+synthetic snapshots and remove their fixture directories; they do not create a
+private snapshot.
+
+| Rejection or descriptor outcome | Synthetic assertion | Test methods |
+| --- | --- | --- |
+| Fixed version-1 vocabulary | All descriptor, lookup, linkage, gate, animation, pair-failure, member, and unclassified-error buckets, including zero buckets, retain their exact identifiers. | `C.v1_fixed_rejection_and_descriptor_vocabulary` |
+| `ba-trailing-data` | A gate row and both BA profiles classify trailing bytes, including zero bytes; duplicate rejected payloads count separately by occurrence. | `C.candidate_gate_preserves_each_stable_rejection_and_zero_bucket`, `C.rejected_animation_payloads_count_occurrences_and_unique_hashes`, `A.codes_unexplained_character_animation_trailing_data` |
+| `ba-inverse-bind-profile` | Finite non-affine, non-normalized, and non-orthogonal matrices receive the code in both BA populations; rejected BA multiplicities are retained. | `C.inverse_bind_variants_are_classified_in_both_ba_profiles`, `C.candidate_gate_preserves_each_stable_rejection_and_zero_bucket`, `A.codes_each_unsupported_inverse_bind_profile` |
+| `bm-unsupported-header` | Header size, signature, field count, marker, and reserved-field variants are coded and attributed to the candidate gate; a truncated header is not assigned that code. | `C.model_header_and_record_rejection_boundaries_in_gate`, `M.codes_unsupported_model_headers`, `M.truncated_model_header_is_unclassified` |
+| `bm-invalid-mesh-record` | Invalid expected record headers, root/mesh names, material counts, and material extents are coded; an unrelated invalid mesh index is not mislabeled as that code. | `C.model_header_and_record_rejection_boundaries_in_gate`, `C.candidate_gate_preserves_each_stable_rejection_and_zero_bucket`, `C.real_nonfinite_ba_and_invalid_model_remain_unclassified`, `M.rejects_out_of_range_index` |
+| `bm-weights-without-bone-indices` | A weight stream without recognized indices is attributed to the gate and its stable bucket. | `C.candidate_gate_preserves_each_stable_rejection_and_zero_bucket`, `M.codes_weights_without_bone_indices` |
+| `character-non-marker-2` | A model parsed under marker 1 is rejected by the character gate, not the general model reader. | `C.candidate_gate_preserves_each_stable_rejection_and_zero_bucket`, `H.codes_non_marker_2_character_and_preserves_selection_behavior` |
+| `skin-parse` | Truncated and unsupported-version descriptors are counted, with `not-attempted` model lookup, the fixed diagnostic, and no candidate gate. | `C.truncated_and_unsupported_descriptors_are_known_skin_parse_outcomes`, `C.descriptor_failure_rows_preserve_status_lookup_and_diagnostic`, `H.detailed_inventory_records_every_descriptor_in_source_order` |
+| `model-unresolved` | Missing and ambiguous model references remain distinct descriptor rows and are not candidates. | `C.descriptor_failure_rows_preserve_status_lookup_and_diagnostic` |
+| `model-not-bm` | An injected resolved lookup to a non-BM member retains the resolved status without manufacturing a candidate. | `C.descriptor_failure_rows_preserve_status_lookup_and_diagnostic`, `C.resolved_non_model_descriptor_outcome_is_not_discarded` |
+| `model-lookup-error` | Injected known and unknown diagnostic codes preserve the error row; unknown codes become unclassified without exposing their text. | `C.descriptor_failure_rows_preserve_status_lookup_and_diagnostic`, `C.unclassified_animation_gate_and_lookup_errors_do_not_leak` |
+| `dependency-lookup-error` | Texture and animation lookup errors retain the descriptor outcome; unrelated candidates survive and the failed candidate's BA is unreferenced. | `C.dependency_lookup_error_preserves_other_descriptor_outcomes`, `C.animation_lookup_error_leaves_the_existing_member_unreferenced` |
+| Descriptor source diagnostic | Unknown source codes and messages are sanitized before fingerprinting; known, unknown, and absent source codes remain distinguishable as documented. | `C.descriptor_source_diagnostics_are_sanitized_before_fingerprinting` |
+| Unclassified BA and gate failures | Non-finite BA matrices and invalid model indices, uncoded/unknown `N3FormatError`s, and unexpected exceptions stay unclassified; they make the report incomplete rather than impersonating stable codes. | `C.real_nonfinite_ba_and_invalid_model_remain_unclassified`, `C.unclassified_animation_failures_are_cached_but_counted_per_member`, `C.candidate_gate_cache_preserves_classification_per_descriptor` |
+
+| Population, lookup, or discovery case | Synthetic assertion | Test methods |
+| --- | --- | --- |
+| Exact animation linkage | Exact model-stem BA wins even when a numeric-stripped alternative exists. | `C.exact_lookup_precedes_numeric_and_ambiguity_stops_fallback` |
+| Numeric-stripped linkage | A missing exact BA falls back to the numeric-stripped model stem. | `C.exact_lookup_precedes_numeric_and_ambiguity_stops_fallback`, `H.records_numeric_suffix_animation_fallback` |
+| Missing animation | Neither lookup resolves; the candidate remains incomplete and its gate is not attempted. | `C.exact_lookup_precedes_numeric_and_ambiguity_stops_fallback` |
+| Ambiguous exact animation | Duplicate case-folded exact names are counted separately from numeric ambiguity and prevent fallback. | `C.exact_lookup_precedes_numeric_and_ambiguity_stops_fallback`, `H.rejects_ambiguous_animation_without_using_fallback` |
+| Ambiguous numeric animation | Duplicate numeric-stripped BA names produce the numeric ambiguity bucket and no gate attempt. | `C.exact_lookup_precedes_numeric_and_ambiguity_stops_fallback` |
+| Occurrences versus unique payloads | Accepted and rejected duplicate BA hashes, distinct rejected hashes, model candidates, and equal payloads in different package pairs retain their respective occurrence and unique populations. | `C.rejected_animation_payloads_count_occurrences_and_unique_hashes`, `C.equal_payloads_in_different_pairs_are_distinct_members`, `C.exact_bone_clip_profiles_cover_all_accepted_members` |
+| Shared and inventory-unreferenced BA | Exact multiplicities `0`, `1`, `2`, `3`, `4`, `5`, and `7` exercise every bucket; BA members without candidates, including failed/missing descriptors, remain inventory-unreferenced. | `C.link_multiplicity_includes_shared_and_inventory_unreferenced_members` |
+| Referenced/unreferenced unique overlap | Identical bytes in linked and unlinked members belong to both populations but not the exclusively-unreferenced population. | `C.link_multiplicity_includes_shared_and_inventory_unreferenced_members`, `C.animation_lookup_error_leaves_the_existing_member_unreferenced` |
+| Texture dependencies | Repeated references, required and optional missing textures, and required/optional ambiguity are counted independently; optional missing is nonblocking, ambiguity is blocking. | `C.occurrences_linkage_rejections_and_aggregate_statistics`, `C.dependency_reference_occurrences_and_all_key_channels` |
+| Repeated frames and padding | Multiple adjacent repeated keys across all channels, bones, and clips count extra keys and affected tracks; fixed-field tails count zero/nonzero bytes and fields without exposing padding. Unique statistics and occurrence-weighted statistics are checked separately. | `C.repeated_frame_runs_and_padding_are_weighted_by_member_occurrence`, `C.dependency_reference_occurrences_and_all_key_channels` |
+| Model/deformation statistics | Positive versus zero weights, palette use, influence arity, weighted and unweighted bones and roots are aggregate counts, not socket claims. | `C.weight_and_palette_counts_use_positive_weights`, `C.unweighted_root_and_unused_palette_entries_are_counted`, `C.occurrences_linkage_rejections_and_aggregate_statistics` |
+| Orphan character archives | Missing resource and texture halves, including identical stems in different directories, do not pair. | `C.incomplete_pairs_and_bad_archives_are_reported`, `C.character_orphans_with_same_stem_in_different_directories_do_not_pair` |
+| Orphan attachment archives | Weapon and both accessory naming forms are counted by family and directory; both orphan roles make the scan incomplete. | `C.orphan_attachment_families_do_not_pair_across_directories` |
+| Ambiguous archives | Case-folded duplicates in each resource/texture role and both sections count as ambiguous and remain unpaired. Mocked directory entries simulate case-colliding siblings on Windows. | `C.casefold_ambiguity_counts_both_archive_roles_in_each_section`, `C.case_insensitive_siblings_and_ambiguous_archives` |
+| Package failure matrix | Actual malformed synthetic PAKs plus injected I/O and unexpected exceptions cover resource and texture roles in both sections; detailed and static inventory failures are also counted. | `C.pair_failure_matrix_covers_both_roles_and_sections` |
+| Explicit pairs and unsafe discovery | Duplicate selections deduplicate; conflicts, reserved-file reuse, traversal/outside selection, links, and scan errors make discovery incomplete. | `C.explicit_pair_deduplication_and_invalid_reuse`, `C.conflicting_explicit_pairs_are_order_independent`, `C.links_and_outside_explicit_selections_are_not_followed`, `C.inaccessible_scan_is_counted_without_exception_text` |
+| Attachment and companion errors | Injected companion, attachment-descriptor, and static-inventory failures increment their respective unclassified buckets; a static candidate can coexist with a detailed texture-lookup failure. | `C.unclassified_companion_attachment_descriptor_and_inventory_errors`, `C.attachment_inventories_and_opaque_companions_are_bounded` |
+| Deterministic ordering | Directory creation order, explicit selection order, repeated CLI output, sorted compressed rows, BA shape rows, and link multiplicities are stable. Reordered archive members keep aggregate rows but deliberately change fingerprints. | `C.determinism_is_independent_of_directory_creation_order`, `C.conflicting_explicit_pairs_are_order_independent`, `C.member_order_changes_fingerprints_not_sorted_aggregate_rows` |
+| Fingerprint construction | An independently constructed domain-separated, length-delimited canonical multiset hash verifies ASCII escaping, ordering, and duplicate sensitivity. | `C.multiset_fingerprint_uses_canonical_length_delimited_records` |
+
+| Schema, snapshot, or privacy case | Synthetic assertion | Test methods |
+| --- | --- | --- |
+| Schema shape and scalar bounds | Unknown/missing fields and buckets, wrong schema/version, invalid identifiers or hashes, booleans/floats/negative/oversized counts, and oversized/non-list rows are rejected. | `C.schema_invariant_matrix_rejects_inconsistent_synthetic_reports`, `C.schema_validation_rejects_malformed_and_inconsistent_data` |
+| Row invariants | Invalid row shape, vocabulary, counts, flags, gate/status combinations, duplicate rows, and unsorted rows are rejected. | `C.schema_invariant_matrix_rejects_inconsistent_synthetic_reports` |
+| Cross-section invariants | Pair and selection accounting; descriptor, dependency and gate totals; animation profiles, links, hierarchy, repetition, padding and occurrence weighting; model weights, palettes and deformation; attachment and error totals are checked by 71 named mutations. Each is rejected as a report, snapshot, and comparison input. | `C.schema_invariant_matrix_rejects_inconsistent_synthetic_reports` |
+| Snapshot input | Duplicate JSON keys at root and nested levels, malformed/non-UTF-8 JSON, non-finite constants, bad envelope/version, and a patched small size limit are rejected. | `C.snapshot_reader_rejects_malformed_duplicate_and_oversized_json` |
+| Incomplete report | A valid but incomplete report cannot be snapshotted or compared; CLI snapshot/compare requests emit the incomplete report with exit `2`. | `C.incomplete_report_cannot_be_snapshotted_or_compared` |
+| Snapshot drift | Profile changes, same-aggregate changed payloads, added/removed list rows, and added duplicate BA occurrences produce sorted field-level drift without inflating unique-payload counts; snapshots are independent copies. | `C.snapshots_are_independent_and_profile_changes_are_drift`, `C.snapshot_drift_detects_changed_payload_with_identical_aggregates`, `C.snapshot_drift_records_added_and_removed_list_fields`, `C.snapshot_drift_distinguishes_ba_occurrences_from_unique_payloads` |
+| Both output streams | Synthetic sensitive paths, package/member/bone names, opaque bytes, padding, invalid arguments/snapshots, and injected exception messages never occur in either stdout or stderr across success/help, match, drift, incomplete, invalid, and unexpected-error exits. | `C.cli_redacts_both_streams_for_every_exit_kind_and_exception`, `C.cli_snapshot_match_drift_and_sanitized_invalid_snapshot` |
+
 ### Animation types, signals, and notify status
 
 Owned loose game data contains AniTool authoring/schema tables separate from
@@ -401,17 +685,39 @@ animation type/index references, bone indices, weapon groups, effects,
 particles, sounds, and attack values. This is strong evidence that the game
 has animation-associated event/notify behavior.
 
-It is not yet evidence for a per-clip binary record:
+**Observed, bounded source and static trace:** an all-package scan covers 522
+packages and confirms that the 11 unsupported `.ba` tails occur 57 times.
+Separately, 85 unique AS-101 payloads contain 4,300 groups and 18,477 retained
+records; 85 INFO-100 payloads contain 4,300 rows. For 18,474 AS records, the
+word count equals the same-number signal-schema slot count; the other three
+are kind 95, outside that vocabulary. The AS record words remain opaque:
+matching lengths do not prove parameter values or effects. Generated code
+statically connects character-table fields to BA/AS/INFO loaders and, on one
+actor path, uses the installed row for INFO, BA and AS. This is conditional
+wiring, not a runtime-resolved member or clip identity.
+
+**Candidate, not runtime linkage:** same-family name matching and equal
+counts produce 640 occurrences for 86 candidate BA/AS/INFO triples. Their
+same-index AS records number 18,618: 18,528 below the candidate BA frame
+count, three equal and 87 above. The 90 exceptions disprove a universal
+in-range assumption for these heuristic pairings; no individual pairing is
+proved by this comparison. The deterministic full-corpus signal report
+reproduced as 8,531 bytes, SHA-256
+`bc6d91dab16063a1a826ad001a318c2019377077750f4d5d1935bc97782590a7`.
+The recomp's `docs/NATIVE-CODE.md` records the tail extents, source
+fingerprints, static call sites, and reproduction command.
+
+There is not yet evidence for a runtime-bound per-clip signal record:
 
 - the selected 162-clip `.ba` consumes every byte as skeleton and transform
   tracks;
 - its two fixed strings are bone and parent names, not event labels;
 - character packages expose only `.skin`, `.bm`, `.bin`, and `.ba` member
   families, and no event-named companion extension;
-- 11 unique `.ba` payloads have trailing bytes, but no bounded signal grammar,
-  type table, clip-index table, or link to the AniTool schema has been proven;
-- no runtime/source path currently links signal records to a package member
-  and source clip index.
+- 11 unique `.ba` payloads have trailing bytes, but their contents are not
+  decoded or linked to AS records, the AniTool schema, or clip indices;
+- the available resource-scoped capture binds no actor, AS, or INFO identity
+  and observes no record dispatch or effect.
 
 Accordingly, Actions explicitly record
 `n3.animation.notify_markers_assigned = false`, and the importer creates no
@@ -420,9 +726,16 @@ timeline markers. The next format work must:
 - establish track-mode-2 interpolation, source timing, loop behavior, and
   root-motion conventions from structural or runtime evidence;
 - locate and decode the per-animation signal payload, then prove its
-  character/member/clip linkage before creating markers;
+  character/member/clip linkage before creating markers: capture the
+  winning BA/AS/INFO members, selected actor row, dispatch and an independent
+  effect observation for at least two identified characters;
 - validate bind/pose conversion across characters with different hierarchies,
   palette layouts, and scale tracks.
+
+The distinct [runtime evaluator](RUNTIME-ANIMATION.md),
+[root-motion](ROOT-MOTION.md), and
+[attachment](ATTACHMENT-EVIDENCE.md) evidence records state their own
+source-only results, unsupported cases, runtime blockers, and next probes.
 
 ### Custom-animation writer prerequisites
 
@@ -456,6 +769,80 @@ belongs to a particular bone. Attachment research must first recover both an
 asset relationship and an attachment-local transform. Repeated bone or asset
 names may be recorded as candidates, but do not justify Blender parenting,
 constraints, socket labels, or fabricated weights.
+
+### Attachment evidence graph (read-only)
+
+`n3_blender.attachment_graph` is a pure-Python research representation, not a
+Blender import or a native writer. `build_attachment_graph` accepts two already
+parsed `PackageFile` objects and caller-supplied **relative logical** archive
+identities; it does not inspect their host paths. Archive occurrence and
+member-table index, not a name or content hash, distinguish occurrences.
+Immutable identities cover descriptors, models, textures, effects, animation
+members and their clips/bones, model palettes and entries, opaque companions,
+table rows, character/loadout contexts, asset/runtime instances, and sockets.
+The inventory creates the structural identities supported by its parsers;
+it does not invent table rows, instances, sockets, or bindings. Names shared
+between a palette and bone do not create an edge between them.
+
+Nodes, typed edges, source locations and binding evidence use the labels
+**observed**, **inferred**, **preview-only**, and **unknown**. A descriptor's
+recorded reference is observed; mapping `.dds`/`.bmp` to `.36t` is inferred.
+The graph preserves each reference occurrence and its byte range. Lookup
+records the searched archive and one of `resolved`, `missing`, `ambiguous`,
+`unsafe`, or `unsupported`, retaining every matching member occurrence even
+when names and payload hashes coincide. A uniquely matched model rejected by
+the bounded model parser is unsupported but remains an alternative; ambiguous
+models remain ambiguous. `resolved` is a scoped lookup outcome, not proof of
+runtime use or attachment, and textures/effects are not decoded by this graph.
+An effect missing from the selected resource archive is not necessarily
+absent from other packages or loose resources. Descriptor parse rejection is
+reported separately; nested references that the existing parser cannot decode
+are not fabricated.
+
+An explicit `BindingRecord` requires a character or loadout occurrence, a
+separate asset/runtime instance, an indexed source bone or socket, and a local
+transform with explicit matrix layout, vector convention, axes, handedness,
+space, and units. Its `is_proven` check also requires observed relationship
+records or runtime captures with subject-specific evidence for the
+character/asset link, asset/socket link, transform, and convention. Name or
+hash matches, ordinary source records, inferred evidence, and preview-only
+evidence cannot satisfy those claims. The check is only an
+**evidence-completeness** test of explicitly supplied claims; it does not verify
+their interpretation, establish in-game correctness, or authorize parenting.
+
+Archive, member, and external evidence identities reject absolute paths,
+traversal, unsafe separators, and Windows device paths. `to_dict()` and
+`to_json()` sort their output deterministically and replace paths, symbols, and
+references with hashes; they include no source byte buffers or host source
+labels. Explicit transform values and structural metadata remain present, and
+hashes are not a confidentiality guarantee. Do not commit individual private
+member names, decoded payloads, or a full private graph.
+
+`load_static_resource_pair(resource_path, texture_path)` and
+`load_static_resource_library(resource_path, texture_path)` accept an explicit
+pair, including the weapon-style `res_weapons.pak` / `tex_weapons.pak` names.
+The texture selection still uses case-insensitive sibling lookup and rejects
+case-folded ambiguity; selecting the same physical file twice is rejected.
+Omitting the second path retains existing `_res.pak` to `_tex.pak` discovery
+and its ambiguity rules. The explicit pair may reside in different directories;
+callers remain responsible for selecting trusted files.
+
+One read-only local check of the selected weapon pair, with no extracted
+members or saved graph, produced the following **aggregate observations**:
+
+| Population | Count |
+| --- | ---: |
+| Descriptor / model / texture member occurrences | 114 / 114 / 225 |
+| Graph nodes / edges / dependency-reference occurrences | 908 / 1,517 / 788 |
+| Resolved model / texture references | 113 / 498 |
+| Effect references missing in the selected resource archive | 177 |
+| Descriptor parser rejections | 1 |
+| Attachment bindings | 0 |
+
+The resource and texture archive SHA-256 values were respectively
+`876ad3f23d96956398543e0ff0acbd78035151ca4b3c67a2071a5865fc39b4f2` and
+`b140b5dce3df974537c43de4c766e034683bcf10047f7f887917090243d6ffb9`.
+These counts do not infer a character, socket, transform, or effect location.
 
 ## Package container
 
