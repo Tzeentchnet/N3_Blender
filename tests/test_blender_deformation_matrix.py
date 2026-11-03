@@ -139,8 +139,9 @@ class SnapshotTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         path = folder / "snapshot.json"
         raw = runner.SNAPSHOT.read_bytes()
-        self.assertNotIn(b"\r", raw)
-        path.write_bytes(raw.replace(b"\n", b"\r\n"))
+        normalized = raw.replace(b"\r\n", b"\n")
+        self.assertNotIn(b"\r", normalized)
+        path.write_bytes(normalized.replace(b"\n", b"\r\n"))
         plan = runner.load_snapshot(path)
         self.assertEqual(plan.snapshot_sha256, runner.SNAPSHOT_SHA256)
         self.assertEqual((len(plan.profiles), plan.sample_count), (6, 54))
