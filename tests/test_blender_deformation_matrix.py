@@ -134,6 +134,16 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(len({profile.key for profile in plan.profiles}), 6)
         self.assertEqual(sum(len(profile.samples) for profile in plan.profiles), 54)
         self.assertTrue(all(len(value) == 64 for p in plan.profiles for value in p.key))
+        folder = ROOT / f".deformation-validation-{uuid.uuid4().hex}"
+        folder.mkdir()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        path = folder / "snapshot.json"
+        raw = runner.SNAPSHOT.read_bytes()
+        self.assertNotIn(b"\r", raw)
+        path.write_bytes(raw.replace(b"\n", b"\r\n"))
+        plan = runner.load_snapshot(path)
+        self.assertEqual(plan.snapshot_sha256, runner.SNAPSHOT_SHA256)
+        self.assertEqual((len(plan.profiles), plan.sample_count), (6, 54))
 
     def test_requires_complete_exact_schema_and_full_hashes(self) -> None:
         mutations = (
@@ -232,6 +242,17 @@ class SnapshotTests(unittest.TestCase):
         with self.assertRaises(runner.GateError) as caught:
             runner.load_snapshot(path)
         self.assertEqual(caught.exception.code, "snapshot-drift")
+        path.write_bytes(b'{"value":\r1}')
+        with (
+            mock.patch.object(
+                runner,
+                "SNAPSHOT_SHA256",
+                hashlib.sha256(b'{"value":\n1}').hexdigest(),
+            ),
+            self.assertRaises(runner.GateError) as caught,
+        ):
+            runner.load_snapshot(path)
+        self.assertEqual(caught.exception.code, "invalid-snapshot")
         with mock.patch.object(runner, "_MAX_SNAPSHOT_BYTES", 1):
             with self.assertRaises(runner.GateError) as caught:
                 runner.load_snapshot(path)

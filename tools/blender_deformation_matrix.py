@@ -301,10 +301,12 @@ def load_snapshot(path: Path = SNAPSHOT) -> Plan:
     try:
         _require(path.stat().st_size <= _MAX_SNAPSHOT_BYTES, "invalid-snapshot")
         raw = path.read_bytes()
-        digest = hashlib.sha256(raw).hexdigest()
+        normalized = raw.replace(b"\r\n", b"\n")
+        _require(b"\r" not in normalized, "invalid-snapshot")
+        digest = hashlib.sha256(normalized).hexdigest()
         _require(digest == SNAPSHOT_SHA256, "snapshot-drift")
         document = json.loads(
-            raw,
+            normalized,
             object_pairs_hook=_unique_json_object,
             parse_constant=_invalid_constant,
         )
