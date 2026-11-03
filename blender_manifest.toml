@@ -1,0 +1,30 @@
+schema_version = "1.0.0"
+
+id = "n3_asset_tools"
+version = "0.14.0"
+name = "N3 Asset Tools"
+tagline = "Import N3 models, characters, textures, and levels"
+maintainer = "N3 Blender Contributors"
+type = "add-on"
+tags = ["Import-Export"]
+
+blender_version_min = "5.2.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+
+[permissions]
+files = "Inspect and import user-selected N3 asset files"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  "/.git/",
+  "/*.zip",
+  "/dist/",
+  "/tests/",
+  "/tools/",
+  "/docs/",
+  "/AGENTS.md",
+]
