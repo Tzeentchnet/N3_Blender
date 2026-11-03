@@ -5,10 +5,13 @@ from bpy.props import (
     BoolProperty,
     EnumProperty,
     FloatProperty,
+    IntProperty,
     StringProperty,
 )
 from bpy_extras.io_utils import ImportHelper
 
+from .attachment_preview import load_attachment_pair, parse_attachment_selection
+from .blender_attachment import import_detached_attachment
 from .blender_camera import import_camera_package
 from .blender_character import import_character_package
 from .blender_import import import_bm
@@ -282,6 +285,100 @@ class N3_OT_import_static_resource_package(
         return {"FINISHED"}
 
 
+class N3_OT_import_detached_attachment(bpy.types.Operator, ImportHelper):
+    bl_idname = "import_scene.n3_detached_attachment"
+    bl_label = "Import N3 Detached Attachment Preview"
+    bl_description = (
+        "Preview one explicitly inventoried descriptor occurrence as an "
+        "unparented collection instance; no socket or local transform is inferred"
+    )
+    bl_options = {"REGISTER", "UNDO"}
+
+    filename_ext = ".pak"
+    filter_glob: StringProperty(default="*.pak", options={"HIDDEN"})
+    texture_filepath: StringProperty(
+        name="Texture Package",
+        description="Explicitly selected texture package; no sibling is discovered",
+        subtype="FILE_PATH",
+    )
+    resource_logical_path: StringProperty(
+        name="Resource Logical Path",
+        description="Relative resource archive identity used by the occurrence inventory",
+    )
+    texture_logical_path: StringProperty(
+        name="Texture Logical Path",
+        description="Relative texture archive identity used by the occurrence inventory",
+    )
+    resource_occurrence: IntProperty(
+        name="Resource Archive Occurrence",
+        description="Zero-based resource archive occurrence from the selected inventory",
+        default=-1,
+        min=-1,
+    )
+    texture_occurrence: IntProperty(
+        name="Texture Archive Occurrence",
+        description="Zero-based texture archive occurrence from the selected inventory",
+        default=-1,
+        min=-1,
+    )
+    selection_json: StringProperty(
+        name="Occurrence Selection JSON",
+        description=(
+            "Explicit resource_archive, texture_archive and descriptor locators "
+            "from the occurrence inventory, including member index, size and hashes"
+        ),
+    )
+    allow_partial_untextured: BoolProperty(
+        name="Allow Partial Untextured Diagnostic",
+        description=(
+            "Permit an entirely untextured detached preview when a texture "
+            "reference is missing or ambiguous"
+        ),
+        default=False,
+    )
+    scale: FloatProperty(
+        name="Preview Scale",
+        description="Unverified N3-to-Blender scale hypothesis",
+        default=0.01,
+        min=0.000001,
+        soft_max=1.0,
+    )
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        try:
+            selection = parse_attachment_selection(self.selection_json)
+            pair = load_attachment_pair(
+                self.filepath,
+                self.texture_filepath,
+                resource_logical_path=self.resource_logical_path,
+                texture_logical_path=self.texture_logical_path,
+                resource_occurrence=self.resource_occurrence,
+                texture_occurrence=self.texture_occurrence,
+            )
+            result = import_detached_attachment(
+                context,
+                pair,
+                selection,
+                scale=self.scale,
+                allow_partial_untextured=self.allow_partial_untextured,
+            )
+        except (N3FormatError, OSError, ValueError, TypeError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+
+        for warning in result.warnings:
+            print(f"N3 Asset Tools: {warning}")
+        if result.warnings:
+            self.report(
+                {"WARNING"},
+                f"Imported detached diagnostic with {len(result.warnings)} "
+                "warnings; see the console",
+            )
+        else:
+            self.report({"INFO"}, "Imported detached diagnostic; socket remains unknown")
+        return {"FINISHED"}
+
+
 class N3_OT_import_bsmap_terrain_package(
     bpy.types.Operator,
     ImportHelper,
@@ -549,6 +646,10 @@ def _import_menu(
         text="N3 Static Resource Package (.pak)",
     )
     self.layout.operator(
+        N3_OT_import_detached_attachment.bl_idname,
+        text="N3 Detached Attachment Preview (.pak)",
+    )
+    self.layout.operator(
         N3_OT_import_bsmap_terrain_package.bl_idname,
         text="N3 Terrain Package (.pak)",
     )
@@ -579,6 +680,7 @@ _CLASSES = (
     N3_OT_import_level_package,
     N3_OT_import_navigation_package,
     N3_OT_import_camera_package,
+    N3_OT_import_detached_attachment,
 )
 
 

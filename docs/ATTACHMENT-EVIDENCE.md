@@ -23,6 +23,27 @@ It does not emit original asset names, host paths, raw table strings, retail
 bytes, or matrices. It never writes an asset or changes a Blender scene.
 No private-derived snapshot is needed to reproduce this record.
 
+**Observed, occurrence inventory v2:** the selected scope contains 36
+character pairs and one weapon pair. Its `complete` status covers paired
+discovery and classification only, not unpaired archives, other packages,
+initialization tables or global absence. Indexed archive/member, descriptor,
+animation-bone, palette, effect, companion and dependency occurrences are
+retained independently, including equal hashes and ambiguous alternatives.
+The binding report adds scoped initialization-table candidates separately.
+Two current no-trace report runs were byte-identical: 96,729,141 bytes,
+SHA-256 `46e92e8eb00118147ff091a56f256653a518b2ecef7372fd4a341d59355b5ae2`.
+These redacted but detailed reports remain local; no retail bytes, member
+names or host paths belong in tracked files.
+
+**Preview-only:** `import_scene.n3_detached_attachment` requires an explicitly
+selected archive pair and descriptor occurrence, revalidates archive hashes
+and member index/path-hash/size/content-hash, and preserves dependency
+alternatives and provenance. Missing or ambiguous textures permit only an
+explicit all-untextured diagnostic; ambiguous/unsupported models do not
+silently import. Blender creates a separate asset collection and an unparented
+collection instance. Synthetic Action-switch, rollback and save/reopen smoke
+passed; character relationship, socket and local transform remain unknown.
+
 ## Corpus observations
 
 **Observed, source profile:** 36 character package pairs were discovered.
@@ -91,7 +112,65 @@ are *proposed* first and second cases, not two completed controlled captures.
 
 ## Runtime observation and exact blockers
 
-**Observed, four existing animation-v2 captures:** all are resource-scoped;
+### Later attachment-resolver probes
+
+**Observed, bounded attempts:** the opt-in attachment probe recorded three
+gracefully closed runs. The names `candidate`, `control` and `second` describe
+requested routes, not verified equipped states or distinct characters.
+
+| Attempt | Foreground / posted input pairs | Reads seen / verified | Resolver calls / verified | Descriptor / model capacity losses |
+| --- | --- | ---: | ---: | ---: |
+| Candidate | yes / 1 | 151 / 20 | 20 / 20 | 64 / 67 |
+| Alternate-weapon control | no / 0 | 151 / 20 | 20 / 20 | 64 / 67 |
+| Second character | no / 0 | 151 / 151 | 151 / 151 | 0 / 0 |
+
+The first two used the legacy eight-per-kind capacity. The third used 128
+per kind and hashed 595,807,970 of its 1,073,741,824-byte budget; its 151
+verified reads comprise 72 descriptors, 75 models and four table/animation
+reads. Reentrant, concurrent and unfinished-read counts were zero. Across the
+bounded scan, 522 archives were seen, 521 parsed and one rejected; each of
+the third run's 151 observations matched one local candidate in that scope,
+not a globally unique mount-path occurrence. No input consumption was
+verified. No actor setup was observed or accepted; attachment lifecycle was
+not instrumented. Synchronized transform samples were zero and all
+reconstruction/drift residuals are **unmeasured**, with no provisional gate
+applied.
+
+| Attempt | Probe SHA-256 | Route SHA-256 | Sanitized report SHA-256 |
+| --- | --- | --- | --- |
+| Candidate | `962caf8dacb4c2864a80e636cef3430fccda5e616bd0d88cc91ba8cb9d4d74a3` | `bc220ee5e28695e78f1230c78875cd703adea5e7c4d38ef1441a9a78a313b8a5` | `7e91abd03f4a656856c6425909a4c500fb0e79b47d5de627a37ca21f729da831` |
+| Alternate-weapon control | `962caf8dacb4c2864a80e636cef3430fccda5e616bd0d88cc91ba8cb9d4d74a3` | `5bde15e356bfeafbd24b141a3ad27f51d49a0b4690b804e7e3b54677a940c982` | `f19da4d0982a3b600e62c76c6d32ca51fdcf78d44a824e600097645ef9bdd787` |
+| Second character | `c97ab186be2c10295cff5cc0aeb5fba5991e5a369ceff05c557ced823a682740` | `538d58f6cd669e942bed2c2d03ad291a755738159e68e12a60f17988f39234b0` | `7d86a4a01e433f00db26f47557dadc0e83c92551e36d577208e7947c7cfbc4ab` |
+
+All three associated animation traces shared SHA-256
+`c4c078f70b262d33d8a33e77944f1c1598e676a8ea90aee3b18cbe8628561638`.
+The first two executable identities were not separately recorded before
+rebuilding; the third executable and runtime hashes were recorded while it
+ran, not independently attested at capture. Route and trace files were
+removed after reviewed aggregate reports were retained, so their present
+route schema cannot be revalidated from those reports alone.
+
+The runtime resolver observed decompressed archive content SHA-256
+`998476909ae77902c582f5f7001aaccaa355a2dcaf08f42ee51dbc70c5cb465b`,
+generation 1, slot 0, with character, hero and item table member indices
+0, 8 and 53. Their member hashes respectively are
+`98997a8317e2d2845cac3105ddcc8102248a67b8ae445b6f3f48fe9dd87b3bb0`,
+`165ac0a42c4b4d537971e7ff7d20bbfc4c370b5cd9ba45f6c233d7f60ef2aa88`, and
+`3421582f9f571046cc0c6eeaeb20137dd13d82e88aa51cac169c8cde0958256f`.
+The earlier selected source archive and item member index 61 above are a
+separately scoped occurrence; a common member hash does not prove a common
+runtime archive occurrence or an equipped item.
+
+The next experiment needs a verified actor and item-table consumer, a
+controlled equipped versus observed empty/different slot, attachment
+create/resolve/sample/destroy with lifetime generations, and synchronized
+actor, socket and attachment transforms for two independently identified
+cases. Establish basis, units, pivot and actual game input first; retain only
+reviewed aggregate residuals, not raw matrices.
+
+### Historical animation-v2 observations
+
+**Observed, four earlier animation-v2 captures:** all are resource-scoped;
 one selected resource shut down normally with 64 stored queue samples,
 64 stored evaluator samples, and 163,275 counted pose-output calls. Another
 selected resource stopped on an invalid mapping after five queue samples;
@@ -125,8 +204,8 @@ The runner can select an animation actor address or the first resource and
 can post bounded Start/A inputs. It cannot select or verify the requested
 character and item/loadout, equip or unequip a weapon, identify a weapon
 instance, or supply these matrices. Consequently another run of the
-unchanged runner would not produce the requested controlled comparison;
-no new gameplay capture was claimed. A responsive window or posted keys
+unchanged v2 runner would not produce the requested controlled comparison;
+that earlier study claimed no new gameplay capture. A responsive window or posted keys
 would not establish the desired game state.
 
 ## Residual method and synthetic checks
@@ -194,7 +273,8 @@ transform varies. A deliberately changed fixture reports translation drift
 `1.44`–`2.88`, and relative local residual about `0.561739`. A stable
 synthetic mirrored case has determinant `-24` and is explicitly flagged.
 These are synthetic test values, **not retail measurements**. All four
-available retail trace residuals are `null`/unmeasured, not zero.
+earlier retail trace residuals are `null`/unmeasured, not zero. The later
+attachment probes above also have no synchronized transform samples.
 
 ## Control protocol and remaining gates
 
@@ -227,8 +307,8 @@ only reviewed aggregate metrics and identity metadata. The existing recomp
 animation-probe contract does not permit logging retail payload words or
 raw matrices. Matrix-bearing JSON accepted by this tool's CLI is restricted
 to **synthetic** fixtures; it must not be used to serialize retail transforms
-even in an ignored directory. No new runtime instrumentation is implemented
-here.
+even in an ignored directory. The later resolver probe above does not
+instrument attachment lifecycles or transforms.
 
 Still open: verified item/hero semantics and actual package resolution;
 controlled equip and empty/alternate observations; actor and asset lifetime;
@@ -268,6 +348,38 @@ For the four observations summarized above, two runs were byte-identical:
 `7b0900d6c611fc31bd9112bb4fdb7bbbf990a1198fd6c3cb6e4d5cf78f4fa057`.
 This fingerprint describes that particular selected input set, not a
 runtime or release approval.
+
+New opt-in resolver attempts can be made from the recomp checkout, with a
+unique run ID for each attempt and a verified diagnostic executable beneath
+its ignored `private` directory:
+
+```powershell
+pwsh -NoProfile -File tools\animation_trace_run.ps1 -RunId unique-attachment `
+  -Seconds 120 -FrameRate 30 -Scope actor -Clip all -ActivateWindow `
+  -AttachmentProbe -AttachmentAttempt candidate -AudioBackend dummy `
+  -Executable '<private-diagnostic-executable>'
+```
+
+`alternate-weapon-control` and `second-character` are only route labels;
+independently verify the game state. From the add-on checkout, reduce a
+future probe using a new relative ignored report outside the extraction and
+`out/game/`. The probe must be named `attachment-probe-v1.json` in the
+route's `user` child alongside the versioned animation trace:
+
+```powershell
+New-Item -ItemType Directory -Path dist -Force | Out-Null
+python -B tools\attachment_runtime_analysis.py --probe '<ignored-attachment-probe>' `
+  --trace '<ignored-v3-trace>' --route '<ignored-v4-route>' `
+  --archive-root '<owned-packed-resource-root>' --output 'dist\attachment-aggregate-unique.json'
+```
+
+The readers now accept legacy routes without provenance as unverified and
+validate present v4 provenance; the recomp compares hashes while the add-on
+reports recorded-only provenance without host paths. Both animation-trace
+analyzers gate correlation on signal/quaternion losses and actor-generation
+mismatches. This planned command does not establish fresh actor, ABI,
+lifecycle or transform coverage. The output must not already exist and must
+remain local.
 
 At this research checkpoint, the focused attachment/report tests passed 41
 tests and the then-current full pure-Python suite passed 315. Cross-repository

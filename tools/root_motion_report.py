@@ -25,6 +25,7 @@ from n3_blender.animation import parse_character_ba  # noqa: E402
 from n3_blender.errors import BA_INVERSE_BIND_PROFILE, BA_TRAILING_DATA, N3FormatError  # noqa: E402
 from n3_blender.package import load_pak  # noqa: E402
 from tools import deformation_matrix as matrix  # noqa: E402
+from tools import runtime_animation_analysis as runtime_trace  # noqa: E402
 
 
 SCHEMA = "n3.root-motion-inventory"
@@ -34,7 +35,7 @@ TRANSLATION_EPSILON = 1e-6
 ROTATION_EPSILON = 1e-6
 QUATERNION_EPSILON = 1e-12
 MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024
-MAX_TRACE_BYTES = 96 * 1024
+MAX_TRACE_BYTES = runtime_trace.MAX_TRACE
 CHANNELS = ("translation", "rotation", "scale")
 COUNT_KEYS = (
     "profiles",
@@ -623,7 +624,7 @@ def _finite_number(value: Any) -> bool:
 
 
 def summarize_trace_bytes(raw: bytes) -> dict[str, Any]:
-    """Summarize v2 trace coverage, without publishing addresses or samples."""
+    """Summarize v2/v3 coverage, without publishing addresses or pose samples."""
     if not 0 < len(raw) <= MAX_TRACE_BYTES:
         raise ResearchError("trace exceeds bounds")
     try:
@@ -638,7 +639,7 @@ def summarize_trace_bytes(raw: bytes) -> dict[str, Any]:
         not isinstance(trace, dict)
         or trace.get("schema") != "n3.runtime-animation-trace"
         or type(trace.get("version")) is not int
-        or trace["version"] != 2
+        or trace["version"] not in (2, 3)
         or type(trace.get("selected")) is not bool
         or not isinstance(trace.get("filter"), dict)
         or trace["filter"].get("scope") not in ("actor", "resource")
@@ -647,9 +648,21 @@ def summarize_trace_bytes(raw: bytes) -> dict[str, Any]:
         or trace.get("stop_reason") not in {
             "shutdown", "invalid_mapping", "identity_changed", "invalid_value",
             "concurrent_actor", "concurrent_shared_ba", "reentrant", "two_transitions",
+            "untracked_lifetime", "registry_full", "counter_overflow",
+            "clock_failure", "concurrent_probe",
         }
     ):
         raise ResearchError("unsupported trace envelope")
+    if trace["version"] == 2 and trace["stop_reason"] in {
+        "untracked_lifetime", "registry_full", "counter_overflow",
+        "clock_failure", "concurrent_probe",
+    }:
+        raise ResearchError("unsupported trace envelope")
+    if trace["version"] == 3:
+        try:
+            trace = runtime_trace.parse_trace(raw)
+        except runtime_trace.AnalysisError as error:
+            raise ResearchError("invalid version 3 trace") from error
     counts = trace["counts"]
     if any(type(counts.get(key)) is not int or counts[key] < 0 for key in TRACE_COUNTERS):
         raise ResearchError("invalid trace counters")
@@ -691,7 +704,11 @@ def summarize_trace_bytes(raw: bytes) -> dict[str, Any]:
         "schema": TRACE_SCHEMA,
         "version": VERSION,
         "capture_sha256": hashlib.sha256(raw).hexdigest(),
-        "validation": "bounded structural summary only; validate selected captures with the recomp manifest",
+        "validation": (
+            "version 3 structural, correlation and loss validation; source matching is separate"
+            if trace["version"] == 3 else
+            "bounded structural summary only; validate selected captures with the recomp manifest"
+        ),
         "scope": trace["filter"]["scope"],
         "selected": trace["selected"],
         "stop_reason": trace["stop_reason"],
@@ -738,7 +755,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Produce aggregate-only root-motion research evidence.")
     parser.add_argument("root", nargs="?", help="Read-only corpus directory")
     parser.add_argument("--check", metavar="SNAPSHOT", help="Compare the inventory against a snapshot")
-    parser.add_argument("--trace", action="append", default=[], metavar="TRACE", help="Summarize a private v2 trace")
+    parser.add_argument("--trace", action="append", default=[], metavar="TRACE", help="Summarize a private v2 or v3 trace")
     options = parser.parse_args(argv)
     try:
         if options.trace:

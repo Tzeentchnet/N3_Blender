@@ -7,6 +7,19 @@ from .animation import (
     parse_character_ba,
     parse_clip_selection,
 )
+from .attachment_preview import (
+    ArchiveOccurrence,
+    AttachmentPackagePair,
+    AttachmentPreflight,
+    AttachmentSelection,
+    MemberOccurrence,
+    PreviewDiagnostic,
+    PreviewTexture,
+    load_attachment_pair,
+    parse_attachment_selection,
+    preflight_attachment_preview,
+    preview_metadata,
+)
 from .character import (
     CharacterAsset,
     CharacterCandidate,
@@ -95,6 +108,10 @@ from .terrain_material import (
 
 __all__ = [
     "AnimationCompanion",
+    "ArchiveOccurrence",
+    "AttachmentPackagePair",
+    "AttachmentPreflight",
+    "AttachmentSelection",
     "ActiveSkinList",
     "BinaryInspection",
     "BSMapFile",
@@ -106,6 +123,7 @@ __all__ = [
     "CameraOpaqueRange",
     "CameraState",
     "ModelFile",
+    "MemberOccurrence",
     "NavigationFace",
     "NavigationMesh",
     "NavigationTailRecord",
@@ -124,6 +142,8 @@ __all__ = [
     "PropPlacementStream",
     "PropAttributeCatalog",
     "PropAttributeRecord",
+    "PreviewDiagnostic",
+    "PreviewTexture",
     "SkinCatalog",
     "SkinCatalogEntry",
     "SkinFile",
@@ -146,6 +166,7 @@ __all__ = [
     "load_static_resource_library",
     "load_static_resource_library_from_pair",
     "load_static_resource_pair",
+    "load_attachment_pair",
     "load_level_asset",
     "load_navigation",
     "load_packaged_navigation",
@@ -154,6 +175,7 @@ __all__ = [
     "parse_36t",
     "parse_ba",
     "parse_character_ba",
+    "parse_attachment_selection",
     "parse_clip_selection",
     "load_character_asset",
     "load_bsmap",
@@ -169,5 +191,7 @@ __all__ = [
     "parse_skin_catalog",
     "parse_navigation",
     "parse_prop_attributes",
+    "preflight_attachment_preview",
+    "preview_metadata",
     "terrain_material_id",
 ]

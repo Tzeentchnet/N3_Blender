@@ -12,7 +12,10 @@ import sys
 import unittest
 import uuid
 from pathlib import Path
+from unittest import mock
 
+from n3_blender.errors import N3FormatError
+from n3_blender.package import PackageFile, parse_pak
 from tests.fixtures import (
     make_36t_raw,
     make_ba,
@@ -668,6 +671,10 @@ class TableGraphAndPrivacyTests(unittest.TestCase):
         ):
             self.assertNotIn(marker.casefold(), value.casefold())
 
+    def _init_entries(self) -> list[tuple[str, bytes]]:
+        package = parse_pak((self.root / "res_init.pak").read_bytes())
+        return [(entry.name, package.member_bytes(entry)) for entry in package.entries]
+
     def test_sox_bounds_duplicate_columns_and_sequential_rows(self) -> None:
         good = _sox((("ItemSkin", 1), ("Hero", 3)), (("synthetic", 0),))
         parsed = report.parse_sox(good)
@@ -688,6 +695,8 @@ class TableGraphAndPrivacyTests(unittest.TestCase):
     def test_graph_joins_preserve_ambiguity_and_unknown_hero_alternatives(self) -> None:
         corpus = report.build_corpus_report(self.root)
         self.assertTrue(corpus["complete"])
+        self.assertEqual(corpus["item_candidate_scope_state"], "available")
+        self.assertEqual(corpus["hero_candidate_scope_state"], "available")
         self.assertEqual(
             corpus["item_lookup_states"], {"ambiguous": 1, "missing": 1, "unsafe": 1}
         )
@@ -758,6 +767,16 @@ class TableGraphAndPrivacyTests(unittest.TestCase):
             report.match_capture_to_corpus(altered, corpus)["status"],
             "no-candidate-match",
         )
+        incomplete = copy.deepcopy(corpus)
+        incomplete["complete"] = False
+        self.assertEqual(
+            report.match_capture_to_corpus(altered, incomplete)["status"],
+            "unresolved-incomplete-selected-scope",
+        )
+        self.assertEqual(
+            report.match_capture_to_corpus(capture, incomplete)["status"],
+            "candidate-match",
+        )
         capture["identity"]["weapon_model_members"].append(copy.deepcopy(model))
         self.assertEqual(
             report.match_capture_to_corpus(capture, corpus)["status"],
@@ -787,6 +806,383 @@ class TableGraphAndPrivacyTests(unittest.TestCase):
         self.assertEqual(candidates[0]["character_rows"], [0, 1])
         self.assertEqual(len(candidates[0]["characters"]), 2)
         self._assert_private(json.dumps(candidates, sort_keys=True))
+
+    def test_character_candidates_reject_changed_archive_occurrence(self) -> None:
+        original_inventory = report._build_attachment_inventory
+
+        def changed_inventory(*args, **kwargs):
+            inventory = original_inventory(*args, **kwargs)
+            character_pair = next(
+                pair for pair in inventory["pairs"] if pair["category"] == "character"
+            )
+            character_pair["resource_archive"]["archive_sha256"] = "0" * 64
+            return inventory
+
+        with mock.patch.object(
+            report, "_build_attachment_inventory", side_effect=changed_inventory
+        ):
+            corpus = report.build_corpus_report(self.root)
+        self.assertFalse(corpus["complete"])
+        self.assertEqual(corpus["discovery"]["character_pair_failures"], 1)
+        candidate = corpus["hero_candidates"][0]["characters"][0]
+        self.assertEqual(candidate["package_alternatives"], [])
+        self.assertEqual(
+            candidate["package_search_state"], "unresolved-in-selected-pairs"
+        )
+        self._assert_private(json.dumps(corpus, sort_keys=True))
+
+    def test_inventory_includes_bones_assets_effects_and_selected_tables(self) -> None:
+        animation = make_ba(include_child=True)
+        skinned = make_bm(
+            [
+                make_record(
+                    name=SECRET,
+                    positions=[(0, 0, 0)] * 3,
+                    indices=[0, 1, 2],
+                    bone_palette=("b_root", "B_CHILD", "NO_MATCH"),
+                    bone_indices=[(0, 1), (0, 1), (2, 0)],
+                    bone_weights=[(1, 0), (0.25, 0.75), (0, 1)],
+                )
+            ],
+            marker=2,
+        )
+        (self.root / "fixture_char_res.pak").write_bytes(
+            make_pak(
+                (
+                    (
+                        SECRET + "CHAR1.skin",
+                        make_skin(model="character.bm", textures=()),
+                    ),
+                    ("character.bm", skinned),
+                    (SECRET + ".ba", animation),
+                    ("copy.ba", animation),
+                    ("case.ba", make_ba(name="b_root", include_child=True)),
+                    ("bad.ba", b"malformed"),
+                    ("opaque.bin", b"opaque"),
+                )
+            )
+        )
+        (self.root / "res_accessories.pak").write_bytes(
+            make_pak(
+                (
+                    (
+                        "accessory.skin",
+                        make_skin(
+                            model="accessory.bm", effect="absent.fx", textures=()
+                        ),
+                    ),
+                    ("accessory.bm", skinned),
+                    ("ACCESSORY.BM", b"malformed"),
+                    ("effect.fx", b"opaque effect"),
+                    ("metadata.bin", b"opaque"),
+                    ("unknown.sox", b"unparsed table"),
+                )
+            )
+        )
+        (self.root / "tex_accessories.pak").write_bytes(
+            make_pak((("texture.36t", b"unparsed"),))
+        )
+        (self.root / "res_init.pak").write_bytes(
+            make_pak(
+                (
+                    *self._init_entries(),
+                    ("EXTRA.SOX", b"unparsed table"),
+                    ("INIT.FX", b"opaque effect"),
+                )
+            )
+        )
+
+        corpus = report.build_corpus_report(self.root)
+        self.assertTrue(corpus["complete"])
+        self.assertFalse(corpus["global_absence_established"])
+        self.assertEqual(corpus["discovery"]["accessory_pairs"], 1)
+        inventory = corpus["occurrence_inventory"]
+        self.assertEqual(
+            sorted(pair["category"] for pair in inventory["pairs"]),
+            ["accessory", "character", "weapon"],
+        )
+        character = next(
+            pair for pair in inventory["pairs"] if pair["category"] == "character"
+        )
+        roots = [bone for bone in character["bones"] if bone["ordinal"] == 0]
+        self.assertEqual(len(roots), 3)
+        self.assertEqual(len({bone["id"] for bone in roots}), 3)
+        self.assertEqual(
+            len(
+                {
+                    bone["member"]["member_sha256"]
+                    for bone in roots
+                    if bone["member"]["member_index"] in (2, 3)
+                }
+            ),
+            1,
+        )
+        self.assertEqual(
+            {
+                bone["parent_ordinal"]
+                for bone in character["bones"]
+                if bone["ordinal"] == 1
+            },
+            {0},
+        )
+        usage = {
+            entry["palette_ordinal"]: entry["usage"]
+            for entry in character["palette_entries"]
+        }
+        self.assertEqual(usage[0]["positive_weight_references"], 3)
+        self.assertEqual(usage[1]["positive_weight_vertices"], 1)
+        self.assertEqual(usage[2]["positive_weight_references"], 0)
+        unmatched = next(
+            group
+            for group in character["symbol_groups"]
+            if group["symbol_casefold_sha256"]
+            == hashlib.sha256(b"no_match").hexdigest()
+        )
+        self.assertEqual(
+            unmatched["match_state"], "unmatched-in-selected-eligible-members"
+        )
+        self.assertTrue(
+            any(
+                member["kind"] == "animation" and member["parse_state"] == "unsupported"
+                for member in character["members"]
+            )
+        )
+        accessory = next(
+            pair for pair in inventory["pairs"] if pair["category"] == "accessory"
+        )
+        self.assertTrue(
+            {"descriptor", "model", "effect", "table", "opaque-companion"}
+            <= {member["kind"] for member in accessory["members"]}
+        )
+        dependency = next(
+            item for item in accessory["dependencies"] if item["target_kind"] == "model"
+        )
+        self.assertEqual(dependency["state"], "ambiguous")
+        self.assertEqual(
+            {alternative["parse_state"] for alternative in dependency["alternatives"]},
+            {"parsed", "unsupported"},
+        )
+        self.assertTrue(
+            any(
+                item["target_kind"] == "effect" and item["state"] == "missing"
+                for item in accessory["dependencies"]
+            )
+        )
+
+        initialization = corpus["initialization_inventory"]
+        self.assertEqual(initialization["archive_selection"]["state"], "resolved")
+        self.assertFalse(initialization["scope"]["global_absence_established"])
+        self.assertEqual(corpus["tables"]["item"]["state"], "resolved")
+        self.assertEqual(
+            corpus["tables"]["item"]["alternatives"][0]["row_ordinals"], [0, 1, 2]
+        )
+        init_members = initialization["archives"][0]["members"]
+        self.assertEqual(
+            sum(
+                member["kind"] == "table" and member["parse_state"] == "not-parsed"
+                for member in init_members
+            ),
+            1,
+        )
+        self.assertTrue(any(member["kind"] == "effect" for member in init_members))
+        self.assertEqual(corpus["proven_bindings"], 0)
+        self.assertEqual(corpus["imports"], "detached")
+        self.assertEqual(corpus, report.build_corpus_report(self.root))
+        text = json.dumps(corpus, sort_keys=True)
+        self._assert_private(text)
+        self.assertNotIn("B_ROOT", text)
+        self.assertNotIn("NO_MATCH", text)
+
+    def test_ambiguous_malformed_and_unsupported_table_members_remain_visible(
+        self,
+    ) -> None:
+        original = self._init_entries()
+        item = next(payload for name, payload in original if name == "ITEMTABLE.SOX")
+        (self.root / "res_init.pak").write_bytes(
+            make_pak((*original, ("itemtable.sox", item)))
+        )
+        ambiguous = report.build_corpus_report(self.root)
+        table = ambiguous["tables"]["item"]
+        self.assertFalse(ambiguous["complete"])
+        self.assertEqual(ambiguous["item_candidate_scope_state"], "not-attempted")
+        self.assertEqual(
+            (table["lookup_state"], table["state"]), ("ambiguous", "ambiguous")
+        )
+        self.assertIsNone(table["member"])
+        self.assertEqual(ambiguous["items"], [])
+        self.assertEqual(len(table["alternatives"]), 2)
+        self.assertEqual(
+            len({entry["member"]["member_index"] for entry in table["alternatives"]}),
+            2,
+        )
+        self.assertEqual(
+            len({entry["member"]["member_sha256"] for entry in table["alternatives"]}),
+            1,
+        )
+        self.assertTrue(
+            all(entry["row_ordinals"] == [0, 1, 2] for entry in table["alternatives"])
+        )
+
+        for payload, parse_state in (
+            (b"malformed", "unsupported"),
+            (_sox((("name", 1), ("NAME", 1)), ((SECRET, SECRET),)), "parsed"),
+        ):
+            with self.subTest(parse_state=parse_state):
+                entries = [
+                    (name, payload if name == "CHARDATA.SOX" else value)
+                    for name, value in original
+                ]
+                (self.root / "res_init.pak").write_bytes(make_pak(tuple(entries)))
+                partial = report.build_corpus_report(self.root)
+                table = partial["tables"]["character"]
+                self.assertFalse(partial["complete"])
+                self.assertEqual(table["lookup_state"], "resolved")
+                self.assertEqual(table["state"], "unsupported")
+                self.assertEqual(table["alternatives"][0]["parse_state"], parse_state)
+                self.assertEqual(partial["hero_candidates"], [])
+                self.assertEqual(len(partial["items"]), 3)
+                self.assertEqual(partial["proven_bindings"], 0)
+                self._assert_private(json.dumps(partial, sort_keys=True))
+
+        (self.root / "res_init.pak").write_bytes(
+            make_pak(tuple(entry for entry in original if entry[0] != "ITEMTABLE.SOX"))
+        )
+        missing = report.build_corpus_report(self.root)
+        self.assertFalse(missing["complete"])
+        self.assertEqual(missing["tables"]["item"]["state"], "missing")
+        self.assertFalse(
+            missing["initialization_inventory"]["scope"]["global_absence_established"]
+        )
+
+    def test_incomplete_discovery_and_ambiguous_weapon_archives_do_not_imply_absence(
+        self,
+    ) -> None:
+        (self.root / "res_accessory.pak").write_bytes(
+            make_pak((("unpaired.bin", b"not inventoried"),))
+        )
+        (self.root / "orphan_char_res.pak").write_bytes(
+            make_pak((("unpaired.ba", make_ba()),))
+        )
+        (self.root / "fixture_char_tex.pak").write_bytes(b"malformed package")
+        partial = report.build_corpus_report(self.root)
+        self.assertFalse(partial["complete"])
+        self.assertEqual(partial["hero_candidate_scope_state"], "partial")
+        scope = partial["occurrence_inventory"]["scope"]
+        self.assertEqual(scope["character"]["missing_texture"], 1)
+        self.assertEqual(scope["attachments"]["missing_texture"], 1)
+        self.assertFalse(scope["unpaired_archives_inventoried"])
+        self.assertFalse(scope["failed_pairs_inventoried"])
+        self.assertFalse(scope["global_absence_established"])
+        self.assertEqual(
+            [
+                item["state"]
+                for item in partial["occurrence_inventory"]["pair_failures"]
+            ],
+            ["texture-format"],
+        )
+        failure = partial["occurrence_inventory"]["pair_failures"][0]
+        self.assertIsNotNone(failure["resource_archive"])
+        self.assertIsNone(failure["texture_archive"])
+
+        second = self.root / "another"
+        second.mkdir()
+        for name in ("res_weapons.pak", "tex_weapons.pak"):
+            (second / name).write_bytes((self.root / name).read_bytes())
+        ambiguous = report.build_corpus_report(self.root)
+        self.assertEqual(ambiguous["weapon_selection"]["state"], "ambiguous")
+        self.assertEqual(ambiguous["item_candidate_scope_state"], "not-attempted")
+        alternatives = ambiguous["weapon_selection"]["alternatives"]
+        self.assertEqual(len(alternatives), 2)
+        self.assertEqual(
+            len({item["resource_archive"]["archive_sha256"] for item in alternatives}),
+            1,
+        )
+        self.assertEqual(
+            len(
+                {
+                    item["resource_archive"]["archive_path_sha256"]
+                    for item in alternatives
+                }
+            ),
+            2,
+        )
+        self.assertEqual(ambiguous["item_lookup_states"], {"not-attempted": 3})
+        self.assertFalse(ambiguous["global_absence_established"])
+        self._assert_private(json.dumps(ambiguous, sort_keys=True))
+
+        (self.root / "tex_weapons.pak").unlink()
+        (second / "tex_weapons.pak").unlink()
+        missing = report.build_corpus_report(self.root)
+        self.assertEqual(
+            missing["weapon_selection"]["state"], "missing-in-selected-paired-archives"
+        )
+        self.assertEqual(missing["item_lookup_states"], {"not-attempted": 3})
+        self.assertFalse(missing["complete"])
+        command = [
+            sys.executable,
+            "-B",
+            str(ROOT / "tools" / "attachment_binding_report.py"),
+            str(self.root),
+        ]
+        runs = [
+            subprocess.run(command, cwd=ROOT, capture_output=True, check=False)
+            for _ in range(2)
+        ]
+        self.assertEqual([run.returncode for run in runs], [2, 2])
+        self.assertEqual(runs[0].stdout, runs[1].stdout)
+        document = json.loads(runs[0].stdout)
+        self.assertEqual(document["version"], 2)
+        self.assertFalse(document["complete"])
+        self.assertEqual(
+            document["complete_scope"], "selected-discovery-and-classification-only"
+        )
+        self._assert_private(runs[0].stdout.decode("ascii"))
+        self._assert_private(runs[0].stderr.decode("ascii"))
+
+    def test_table_lookup_and_unclassified_failures_are_redacted_and_partial(
+        self,
+    ) -> None:
+        original_lookup = PackageFile.lookup
+
+        def lookup(package: PackageFile, name: str):
+            if name.casefold() == "chardata.sox":
+                raise N3FormatError(SECRET)
+            return original_lookup(package, name)
+
+        with mock.patch.object(PackageFile, "lookup", lookup):
+            partial = report.build_corpus_report(self.root)
+        self.assertFalse(partial["complete"])
+        self.assertEqual(partial["tables"]["character"]["lookup_state"], "error")
+        self.assertEqual(partial["tables"]["character"]["state"], "error")
+        self.assertEqual(partial["tables"]["item"]["state"], "resolved")
+        self._assert_private(json.dumps(partial, sort_keys=True))
+
+        with mock.patch.object(report, "parse_sox", side_effect=RuntimeError(SECRET)):
+            partial = report.build_corpus_report(self.root)
+        self.assertFalse(partial["complete"])
+        for table in partial["tables"].values():
+            self.assertEqual(table["state"], "unclassified")
+            self.assertEqual(table["alternatives"][0]["parse_state"], "unclassified")
+        self._assert_private(json.dumps(partial, sort_keys=True))
+
+    def test_item_lookup_error_is_incomplete_not_a_missing_asset(self) -> None:
+        original_lookup = PackageFile.lookup
+
+        def lookup(package: PackageFile, name: str):
+            if name.casefold() == (SECRET + ".skin").casefold():
+                raise N3FormatError(SECRET)
+            return original_lookup(package, name)
+
+        with mock.patch.object(PackageFile, "lookup", lookup):
+            partial = report.build_corpus_report(self.root)
+        self.assertFalse(partial["complete"])
+        self.assertEqual(partial["item_candidate_scope_state"], "partial")
+        self.assertEqual(partial["discovery"]["item_lookup_errors"], 1)
+        self.assertEqual(partial["items"][0]["item_skin_lookup"]["state"], "error")
+        self.assertEqual(partial["items"][0]["item_skin_lookup"]["alternatives"], [])
+        self.assertEqual(partial["items"][1]["item_skin_lookup"]["state"], "missing")
+        self.assertFalse(partial["global_absence_established"])
+        self._assert_private(json.dumps(partial, sort_keys=True))
 
     def test_animation_trace_and_cli_are_deterministic_and_path_redacted(self) -> None:
         trace = {

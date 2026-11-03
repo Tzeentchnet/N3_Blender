@@ -2,8 +2,8 @@
 
 ## Decision and evidence boundary
 
-**Status: research complete for the available probe; evaluator semantics
-remain unproven.** No mode-2 evaluator rule was sufficiently discriminated to
+**Status: bounded research; evaluator semantics remain unproven.** No mode-2
+evaluator rule was sufficiently discriminated to
 add an add-on evaluator or change its preview. In particular,
 `source_fps_unverified` remains unchanged. The existing synthetic
 `tools\deformation_matrix.py` preview oracle and its tests are a separate set
@@ -19,11 +19,83 @@ negative evidence about the game.
 The analysis is source-only. Retail packages are read in memory, and private
 captures remain in the recomp's ignored trace directory. No member names,
 asset bytes, pose values, or host paths are stored in this document or the
-analyzer's report.
+analyzer's report. The later quaternion probe does sample bounded helper
+inputs and outputs in private memory; only aggregate residuals are published.
 
-## Probe capabilities and blind spots
+## Later trace-v3 and route-v4 observations
 
-The retained-call v2 probe has these addresses and independently bounded
+**Observed, resource identity:** the 30/40/60 runs selected the same 75-bone,
+two-clip BA. The resolver observed decompressed archive content SHA-256
+`005d18eb412b3f74eeab5f57b23b76ecb0d98e8d04f78b1e0b164506e73ef240`
+(9,439,232 bytes), archive generation 4, slot 3, member index 5, and member
+SHA-256 `5013c53b8444eb666a9dd239acd00fd5e844f9d3eb6f38036d43e35277b308a5`
+(94,850 bytes). One scanned compressed archive candidate has SHA-256
+`385d3a1acfc2a0a7429e68a0e61daacf9380967a8063f93b7cb0b48e44fc9655`.
+Content matching does not prove a unique runtime mount-path occurrence, actor,
+AS/INFO binding, or gameplay role. Instance generation 10 and BA generation 9
+are capture-local lifetime tokens, not reusable addresses.
+
+The three dummy-audio resource routes requested 30, 40 and 60, posted
+17, 7 and 15 input pairs respectively, exited normally, and all stopped
+`identity_changed` before shutdown. Each retained 64 queue, 64 evaluator
+and 128 quaternion samples; no controller sample or actor was bound.
+The columns distinguish calls seen from bounded buffer losses:
+
+| Target | Queue / evaluator calls | Queue / evaluator full | Events started / abandoned | Quaternion seen / parent dropped / per-evaluation full / total full | Invalid |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 | 1,036,447 / 43,221 | 213 / 209 | 678 / 422 | 8,690 / 1,672 / 6,506 / 384 | 11 |
+| 40 | 1,269,998 / 79,450 | 236 / 232 | 724 / 468 | 9,447 / 1,856 / 7,079 / 384 | 11 |
+| 60 | 2,485,860 / 179,545 | 446 / 442 | 1,144 / 888 | 16,380 / 3,536 / 12,332 / 384 | 11 |
+
+Events in flight at flush, invalid quaternion input/output/context, lock
+drops, concurrent and reentrant counts were zero; this does not undo the
+other losses. The trace and route SHA-256 values, respectively, were:
+
+| Target | Trace SHA-256 | Route SHA-256 |
+| ---: | --- | --- |
+| 30 | `fa2c3461f1e755fb02062ea7875785a92be4f5444a44eb0e441c48016eaf2cfa` | `6aabe1e05143aa12c9663f1e1195f9da1cfebae99699469b9f1eb22ec91df386` |
+| 40 | `819e0385d651bb9c5359ec2ff63e77fbc311c467837efa8064d4532eccb2da5b` | `76f17261af113c9a8fd7053dd0fa1d3b4a38442598c56199766491faaa55e3de` |
+| 60 | `a962dd6467ba06ae0a484f579e39dec56c62b19e9903ae09de6753c7e6eb8594` | `5343ae47c18ca13c7710fa512706793d60aeb8f9631dc52e5572791c6ed90439` |
+
+The Original actor-scope trace SHA-256
+`d18c538723b38986f79e400e2630258696e11a968d91d0b6298b227e21d926ce`
+recorded 588 setup calls, all rejected for unsupported vtables; 587 shared a
+known getter but were not accepted as actors. Its route posted 13 pairs and
+exited normally; no selected actor, queue/evaluator samples or pose values
+follow. Posted keys do not prove consumption.
+
+**Preview-only, not conformance:** all 128 retained helper samples at
+`0x8229a214` had the same aggregate results in each run. Against candidate
+raw component lerp, 118/128 component comparisons matched within the analyzer
+tolerance, maximum component residual `3.2209939269001175e-5` and RMS of
+maximum-component residuals `6.867796401602378e-6`. Normalized lerp matched
+71/128, maximum `3.081118715775322e-5`, RMS
+`1.1722786889888299e-5`; unit-input slerp matched 71/128, maximum
+`3.081118715775322e-5`, RMS `1.1721430130508177e-5`. The tested samples did
+not discriminate raw versus normalized, normalized versus slerp, or
+preserve-sign versus shortest-path predictions at the stated tolerance.
+They do not supply a fractional evaluator-frame input, negative-dot case,
+unequal duplicate-key case, simulation clock, or full local pose. Host-clock
+comparisons are not source-FPS measurements. No algorithm is established.
+
+The sanitized five-run runtime report SHA-256 is
+`d04a79f7850433cac8abef947a090f6be488117efef695087af675a7092cad80`;
+the root report is
+`1925e6b8a57dca8d06b0a91b8daa1787c5a59303832317d6093826cd5d0c38e3`.
+The retained historical v4 routes lack `binary_provenance`; both readers
+accept them as `unverified_historical_v4_route`. Historical v3 routes without
+the field are `unverified_legacy_route`. Current v4 provenance fields are
+accepted and validated by both readers: the recomp compares recorded hashes
+with inspected binaries, while the add-on reports
+`recorded_not_independently_verified` without host paths. A hash match does
+not prove which binaries were loaded. Both readers exclude correlations with
+signal/quaternion probe losses or mismatched actor generations. Do not alter
+old routes or treat caller-supplied hashes as capture-time attestation; the
+recorded observations remain limited evidence, not runtime acceptance.
+
+## Historical v2 probe capabilities and blind spots
+
+The earlier retained-call v2 probe had these addresses and independently bounded
 arrays:
 
 | Hook / guest return | Recorded information | Capacity |
@@ -49,7 +121,7 @@ archive/member identity. Matching member hash, bone count and clip count
 provide a **Candidate**, not proof of the resolver's winning package. Guest
 heap addresses are useful within a capture only and can be reused.
 
-## Captures and identities
+## Historical v2 captures and identities
 
 All runs below used isolated user/cache roots, a 120-second limit unless
 otherwise noted, and the same locally rebuilt silent dummy-audio diagnostic
@@ -158,7 +230,8 @@ is still required.
 ## Hypotheses: proved, rejected, and unknown
 
 **Proved runtime evaluator rules:** none. **Rejected evaluator algorithms:**
-none; no captured output value is available for comparison. The following
+none; the later helper residuals above are insufficient to establish one.
+The following
 claims about the evidence are **Rejected**: a pose-call count is a measured
 pose; the v2 arrays provide aligned input/output pairs; a basename match
 identifies the winning member; or a requested host clock alone proves source
@@ -199,9 +272,9 @@ animation frames advanced per simulation second.
 
 ### Reproducing the bounded routes
 
-The existing recomp runner accepts `30`, `40`, and `60`; each run ID must be
-new. From the recomp root, set `$traceExe` to the ignored diagnostic executable
-and, for example, run:
+The current recomp runner accepts `Original`, `0`, `30`, `40`, and `60`; each
+run ID must be new. From the recomp root, set `$traceExe` to the ignored
+diagnostic executable and, for example, run:
 
 ```powershell
 pwsh -NoProfile -File tools\animation_trace_run.ps1 -RunId unique-40 `
@@ -209,33 +282,27 @@ pwsh -NoProfile -File tools\animation_trace_run.ps1 -RunId unique-40 `
   -AudioBackend dummy -Executable $traceExe
 ```
 
-For Original, the existing runner's parameter validation does not accept
-`0`. The capture above used the same runner **in memory**, with only that
-validation set widened and its root bound explicitly because a script block
-has no script-file root. No instrumentation source was edited:
+For an Original-target route, the current runner accepts the target directly:
 
 ```powershell
-$source = Get-Content -Raw -LiteralPath 'tools\animation_trace_run.ps1'
-$source = $source.Replace('[ValidateSet(30,40,60)]', '[ValidateSet(0,30,40,60)]')
-$quotedRoot = "'" + (Get-Location).Path.Replace("'", "''") + "'"
-$source = $source.Replace('$root = Split-Path $PSScriptRoot -Parent', '$root = ' + $quotedRoot)
-& ([scriptblock]::Create($source)) -RunId unique-original -Seconds 120 `
-  -FrameRate 0 -Scope resource -Clip all -ActivateWindow `
+pwsh -NoProfile -File tools\animation_trace_run.ps1 -RunId unique-original `
+  -Seconds 120 -FrameRate Original -Scope resource -Clip all -ActivateWindow `
   -AudioBackend dummy -Executable $traceExe
 ```
 
 Both use the runner's bounded close/kill and finally cleanup. Inspect the
-route before using a capture. The recomp manifest command currently accepts
-only 30/40/60; the add-on analyzer structurally validates target `0` but does
-not claim an official recomp aggregate or a cryptographically paired route for
-that run.
+route before using a capture. The historical Original capture used an earlier
+in-memory runner variant; it does not gain provenance retroactively. The
+readers now agree on the route contract, but fresh actor-bound capture and
+ABI/identity evidence are still required for end-to-end runtime validation.
 
 ## Source-only analyzer
 
-`tools\runtime_animation_analysis.py` accepts one or more v2 capture/v3 route
-pairs. Each trace must be named `animation-trace-v2.json` in a `user` child of
-the route directory, alongside `route.json`. This sibling check is not a
-cryptographic route/capture binding. The tool bounds and validates fields,
+`tools\runtime_animation_analysis.py` accepts one or more v2/v3 capture and
+v3/v4 route pairs, including validated v4 `binary_provenance` when present.
+Each trace must be named for its schema version in a `user` child of the route
+directory, alongside `route.json`. This sibling check is not a cryptographic
+route/capture binding. The tool bounds and validates fields,
 hook addresses, counters, samples, finite numbers, route state, actor/resource
 claims, and clip filters. It reports empty, forced, failed, unsafe, or
 stopped captures as ineligible rather than converting them into evidence.
@@ -252,9 +319,10 @@ python -B tools\runtime_animation_analysis.py --run $trace $route --archive $can
 Repeat `--run` for additional pairs and `--archive` for candidate packages.
 Package members are parsed only in memory. The output contains aggregate
 counts, fingerprints, hashes, numeric input coverage, return addresses and
-residual ranges, not source key/pose values, names or input paths. An archive
-match remains candidate-only. A malformed input gives a generic error, not
-the input path.
+residual ranges, not source key/pose values, names or input paths. A basename
+match remains candidate-only; a resolver-observed content identity has the
+narrower meaning described above. A malformed input gives a generic error,
+not the input path.
 
 For the closeout recheck, the analyzer ran twice on the 30, Original,
 accepted 40 and accepted 60 captures, plus the empty clip-1 and forced-stop
@@ -299,9 +367,11 @@ predictions remain ambiguous.
 
 ## Required next capture and conformance gate
 
-The next recomp-side instrumentation change must be separately reviewed; this
-research did not modify the common hooks. The following concrete fields and
-route are needed:
+First diagnose post-setup actor, instance, and BA identity and the
+`identity_changed` stops without weakening identity checks. Reader parity
+does not validate the live capture ABI, actor binding or runtime behavior.
+Any further recomp-side instrumentation change requires separate review.
+The following concrete fields and route are needed:
 
 1. At the actual resolver/load boundary, capture a stable load-generation
    token and hashes of the **winning** archive and BA member, plus validated

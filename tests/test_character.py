@@ -10,6 +10,7 @@ from n3_blender.character import (
     inventory_character_package_detailed,
     load_character_asset,
     load_character_candidate,
+    resolve_palette_bone_names,
 )
 from n3_blender.errors import N3FormatError
 from n3_blender.package import PackageFile, PackageLookup, parse_pak
@@ -35,6 +36,46 @@ def _character_pair(
         texture_package=textures,
         candidates=inventory_character_package(resources, textures),
     )
+
+
+class CharacterPaletteResolutionTests(unittest.TestCase):
+    def test_resolves_case_variants_in_palette_order_without_mutation(self) -> None:
+        palette = ["b_hand", "B_ROOT", "b_Side"]
+        bones = ["B_ROOT", "B_HAND", "B_SIDE"]
+
+        self.assertEqual(
+            resolve_palette_bone_names(palette, iter(bones)),
+            ("B_HAND", "B_ROOT", "B_SIDE"),
+        )
+        self.assertEqual(palette, ["b_hand", "B_ROOT", "b_Side"])
+        self.assertEqual(bones, ["B_ROOT", "B_HAND", "B_SIDE"])
+        self.assertEqual(
+            resolve_palette_bone_names(("STRASSE",), ("Straße",)),
+            ("Straße",),
+        )
+
+    def test_rejects_ambiguous_bones_even_for_exact_matches(self) -> None:
+        for requested in ("B_ROOT", "b_root"):
+            for bones in (("B_ROOT", "b_root"), ("b_root", "B_ROOT")):
+                with self.subTest(requested=requested, bones=bones):
+                    with self.assertRaisesRegex(
+                        N3FormatError, "ambiguous case-insensitive bone names"
+                    ):
+                        resolve_palette_bone_names((requested,), bones)
+        with self.assertRaisesRegex(
+            N3FormatError, "ambiguous case-insensitive bone names"
+        ):
+            resolve_palette_bone_names(("STRASSE",), ("Straße", "STRASSE"))
+        with self.assertRaisesRegex(
+            N3FormatError, "ambiguous case-insensitive bone names"
+        ):
+            resolve_palette_bone_names(("B_ARM",), ("B_ARM", "B_ROOT", "b_root"))
+
+    def test_rejects_missing_and_duplicate_palette_names(self) -> None:
+        with self.assertRaisesRegex(N3FormatError, "B_MISSING.*missing from the armature"):
+            resolve_palette_bone_names(("B_ROOT", "B_MISSING"), ("B_ROOT",))
+        with self.assertRaisesRegex(N3FormatError, "duplicate case-insensitive bone"):
+            resolve_palette_bone_names(("B_ROOT", "b_root"), ("B_ROOT",))
 
 
 class CharacterInventoryTests(unittest.TestCase):

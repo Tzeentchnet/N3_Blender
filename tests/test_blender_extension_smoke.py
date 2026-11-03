@@ -1,15 +1,20 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 from types import SimpleNamespace
 import unittest
 from unittest import mock
+import uuid
 
 
 ROOT = Path(__file__).resolve().parent.parent
+POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 
 
 class FakeNamespace:
@@ -124,7 +129,7 @@ class BlenderSmokeContractTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         self.smoke.check_environment()
 
-    def test_requires_eight_imports_and_rejects_any_new_export(self) -> None:
+    def test_requires_nine_imports_and_rejects_any_new_export(self) -> None:
         expected = set(self.smoke.EXPECTED_IMPORTS)
         baseline = {"wm.save_as_mainfile", "export_scene.existing_other_addon"}
         registration = SimpleNamespace(
@@ -141,7 +146,7 @@ class BlenderSmokeContractTests(unittest.TestCase):
         ):
             with self.subTest(changed=changed):
                 self.bpy.ops = FakeOperators(changed)
-                with self.assertRaisesRegex(RuntimeError, "eight new imports and zero exports"):
+                with self.assertRaisesRegex(RuntimeError, "nine new imports and zero exports"):
                     self.smoke.check_operators(registration, baseline)
 
         self.bpy.ops = FakeOperators(baseline | expected)
@@ -153,6 +158,102 @@ class BlenderSmokeContractTests(unittest.TestCase):
         self.bpy.ops = FakeOperators({"import_scene.n3_bm"})
         with self.assertRaisesRegex(RuntimeError, "unexpected N3 operators"):
             self.smoke.require_no_n3_operators()
+
+
+@unittest.skipUnless(
+    os.name == "nt" and POWERSHELL,
+    "The wrapper contract requires Windows PowerShell",
+)
+class BlenderWrapperArgumentsTests(unittest.TestCase):
+    def test_source_and_installed_modes_are_passed_as_whole_arguments(self) -> None:
+        dist = ROOT / "dist"
+        dist.mkdir(exist_ok=True)
+        scratch = dist / f"wrapper arguments {uuid.uuid4().hex}"
+        scratch.mkdir()
+        self.addCleanup(shutil.rmtree, scratch, ignore_errors=True)
+        project = scratch / "synthetic project"
+        tools = project / "tools"
+        tools.mkdir(parents=True)
+        (project / "blender_manifest.toml").write_text(
+            'version = "1.0.0"\n', encoding="utf-8"
+        )
+        wrapper = tools / "test_blender.ps1"
+        wrapper.write_bytes((ROOT / "tools" / "test_blender.ps1").read_bytes())
+        (tools / "check_manifest.py").write_text(
+            "print('synthetic manifest')\n", encoding="utf-8"
+        )
+        (tools / "check_extension_archive.py").write_text(
+            "from pathlib import Path\n"
+            "import sys\n"
+            "if not Path(sys.argv[1]).is_file(): raise SystemExit(1)\n",
+            encoding="utf-8",
+        )
+        (tools / "blender_extension_smoke.py").write_text("", encoding="utf-8")
+        fake_blender = scratch / "fake_blender.ps1"
+        fake_blender.write_text(
+            """\
+if ($args.Count -eq 1 -and $args[0] -eq '--version') {
+    Write-Output 'Blender 5.2.2 LTS'
+    exit 0
+}
+[System.IO.File]::WriteAllText(
+    $env:N3_WRAPPER_TEST_ARGUMENTS,
+    (ConvertTo-Json -Compress -InputObject @($args))
+)
+exit 0
+""",
+            encoding="utf-8",
+        )
+        project_dist = project / "dist"
+        project_dist.mkdir()
+        archive = project_dist / "wrapper contract.zip"
+        archive.write_bytes(b"synthetic")
+
+        arguments_file = scratch / "arguments.json"
+        environment = {
+            **os.environ,
+            "N3_WRAPPER_TEST_ARGUMENTS": str(arguments_file),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "TEMP": str(scratch),
+            "TMP": str(scratch),
+            "TMPDIR": str(scratch),
+        }
+        cases = (
+            ((), ["source"]),
+            (("-ArchivePath", str(archive)), ["installed", str(archive)]),
+        )
+        for extra, expected in cases:
+            with self.subTest(mode=expected[0]):
+                arguments_file.unlink(missing_ok=True)
+                result = subprocess.run(
+                    [
+                        POWERSHELL,
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-File",
+                        str(wrapper),
+                        "-BlenderPath",
+                        str(fake_blender),
+                        *extra,
+                    ],
+                    cwd=project,
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    check=False,
+                )
+                self.assertEqual(
+                    result.returncode, 0, f"{result.stdout}\n{result.stderr}"
+                )
+                arguments = json.loads(arguments_file.read_text(encoding="utf-8"))
+                script_index = arguments.index("--python") + 1
+                self.assertEqual(
+                    arguments[script_index],
+                    str(tools / "blender_extension_smoke.py"),
+                )
+                self.assertEqual(arguments[script_index + 1 :], expected)
 
 
 if __name__ == "__main__":

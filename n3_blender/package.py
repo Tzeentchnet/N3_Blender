@@ -72,19 +72,26 @@ class PackageFile:
             candidates,
         )
 
-    def member_bytes(self, entry: PackageEntry) -> bytes:
+    def _validate_member(self, entry: PackageEntry) -> None:
         if (
             entry.index < 0
             or entry.index >= len(self.entries)
             or self.entries[entry.index] != entry
         ):
             raise ValueError("Package entry does not belong to this package")
+
+    def member_bytes(self, entry: PackageEntry) -> bytes:
+        self._validate_member(entry)
         return self.decompressed_bytes[
             entry.offset : entry.offset + entry.size
         ]
 
     def member_sha256(self, entry: PackageEntry) -> str:
-        return hashlib.sha256(self.member_bytes(entry)).hexdigest()
+        self._validate_member(entry)
+        member = memoryview(self.decompressed_bytes)[
+            entry.offset : entry.offset + entry.size
+        ]
+        return hashlib.sha256(member).hexdigest()
 
 
 def find_case_insensitive_sibling(

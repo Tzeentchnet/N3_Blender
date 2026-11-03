@@ -1,8 +1,8 @@
 """Analyze bounded runtime-animation traces without emitting poses or asset bytes.
 
-This source-only research tool is not an animation evaluator.  In particular,
-the v2 probe records pose-call counts, not pose values, and independently
-bounded streams cannot be paired by array index.
+This source-only research tool is not an animation evaluator. Optional private
+quaternion-helper values are reduced to residuals; streams are correlated by
+event IDs, never paired by array index.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import itertools
 import json
 import math
 import re
+import statistics
 import sys
 from collections import Counter
 from pathlib import Path
@@ -22,9 +23,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from n3_blender.animation import parse_character_ba  # noqa: E402
-from n3_blender.errors import N3FormatError  # noqa: E402
-from n3_blender.package import parse_pak  # noqa: E402
+from n3_blender.animation import parse_character_ba  # noqa: E402, RUF100
+from n3_blender.errors import N3FormatError  # noqa: E402, RUF100
+from n3_blender.package import parse_pak  # noqa: E402, RUF100
+from n3_blender.signal_capture import SignalCaptureError, validate_signal_probe  # noqa: E402, RUF100
 
 TRACE_SCHEMA = "n3.runtime-animation-trace"
 ROUTE_SCHEMA = "n3.runtime-animation-route"
@@ -37,6 +39,26 @@ SOURCES = {
     "evaluation": "0x82298ff0",
     "pose_output": "0x82249628",
     "pose_return": "0x8229ad64",
+}
+SOURCES_V3 = {
+    **SOURCES,
+    "archive_load": "0x822733b8",
+    "archive_raw_load": "0x82273000",
+    "archive_mount": "0x82272af0",
+    "archive_release": "0x82272f58",
+    "resolver": "0x82272c40",
+    "ba_load": "0x8224e6f0",
+    "ba_decode": "0x82298e78",
+    "ba_collect": "0x8224e9b0",
+    "instance_create": "0x8229cf30",
+    "instance_submit": "0x8224ac98",
+    "instance_release_direct": "0x82251d38",
+    "instance_reset": "0x8224e0b8",
+    "manager_destroy": "0x82249fb0",
+}
+SOURCES_V3_LEGACY = {
+    **{key: value for key, value in SOURCES_V3.items() if key != "instance_submit"},
+    "instance_release": "0x8224ac98",
 }
 COUNTERS = frozenset(
     {
@@ -84,6 +106,22 @@ IDENTITY = frozenset(
         "name_fnv1a64",
     }
 )
+COUNTERS_V3 = COUNTERS | {
+    "events_started", "events_abandoned", "events_inflight_at_flush",
+    "cache_hits", "cache_untracked", "registry_full", "counter_saturated",
+}
+TRACE_INTEGRITY_LOSS_COUNTERS = (
+    "invalid", "invalid_outputs", "reentrant", "concurrent", "lock_dropped",
+    "inflight_at_flush",
+)
+TRACE_EVENT_IDENTITY_LOSS_COUNTERS = (
+    "controller_full", "queue_full", "evaluation_full", "events_abandoned",
+    "events_inflight_at_flush", "registry_full", "cache_untracked", "counter_saturated",
+)
+IDENTITY_V3 = IDENTITY | {"actor_generation", "instance_generation", "ba_generation", "source"}
+EVENT_FIELDS = {"event_id", "parent_event_id", "begin_tick", "end_tick"}
+DISPATCH_WRAPPERS = {"0x820a4648", "0x820af768", "0x8208d878", "0x820aafb0", "0x820a2968"}
+QUATERNION_CALLERS = {"0x8229a214", "0x8229a5d0", "0x8229a6a4", "0x8229a868"}
 ROUTE_FIELDS = frozenset(
     {
         "schema",
@@ -108,7 +146,18 @@ ROUTE_FIELDS = frozenset(
 )
 ADDRESS = re.compile(r"0x[0-9a-f]{8}\Z")
 FINGERPRINT = re.compile(r"0x[0-9a-f]{16}\Z")
-MAX_TRACE = 96 * 1024
+SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+RUNTIME_PLUGINS = {
+    "rexruntime.dll": "rexgpu-xenos.dll",
+    "rexruntimed.dll": "rexgpu-xenosd.dll",
+    "rexruntimerd.dll": "rexgpu-xenosrd.dll",
+}
+BINARY_PROVENANCE_HASH_FIELDS = (
+    "host_executable",
+    "host_runtime_library",
+    "host_gpu_plugin",
+)
+MAX_TRACE = 512 * 1024
 MAX_ROUTE = 16 * 1024
 MAX_CASES = 2 * 1024 * 1024
 MAX_ARCHIVE = 128 * 1024 * 1024
@@ -174,13 +223,193 @@ def _json(raw: bytes, limit: int) -> Any:
             object_pairs_hook=_pairs,
             parse_constant=_no_constant,
         )
-    except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
+    except (UnicodeError, ValueError, RecursionError) as error:
         raise AnalysisError("invalid JSON") from error
 
 
+def _validate_v3(trace: dict) -> None:
+    limit = (1 << 64) - 1
+    if "dispatch" in trace:
+        dispatch = _object(trace["dispatch"], {
+            "version", "resource_hook", "setup_wrapper_calls", "resource_calls",
+            "flag_zero", "handle_minus_one", "eligible", "unreadable",
+        } | ({name for name in ("setup_rejections", "setup_vtables") if name in trace["dispatch"]}
+             if isinstance(trace["dispatch"], dict) else set()), "dispatch")
+        _require(type(dispatch["version"]) is int and dispatch["version"] == 1
+                 and dispatch["resource_hook"] == "0x8217ad08", "unsupported dispatch probe")
+        wrappers = _object(dispatch["setup_wrapper_calls"], DISPATCH_WRAPPERS, "setup wrappers")
+        for value in wrappers.values():
+            _uint(value, limit, "setup wrapper calls")
+        if "setup_rejections" in dispatch:
+            setup = _object(dispatch["setup_rejections"], {
+                "scope_skipped", "filter_mismatch", "vtable_unreadable", "vtable_unsupported",
+                "input_invalid", "candidates", "post_identity_failed", "other_after_selection",
+                "repeat_selected",
+            }, "setup rejections")
+            for name, value in setup.items():
+                _uint(value, limit, name)
+            if not trace["counts"]["inflight_at_flush"]:
+                _require(setup["post_identity_failed"] <= setup["candidates"] and
+                         sum(value for name, value in setup.items() if name != "post_identity_failed") <=
+                         trace["counts"]["setup_calls"], "setup rejection accounting disagrees")
+        if "setup_vtables" in dispatch:
+            _require("setup_rejections" in dispatch, "vtable histogram lacks rejection counts")
+            histogram = _object(dispatch["setup_vtables"], {
+                "capacity", "full", "zero", "getter_unreadable", "entries",
+            }, "setup vtables")
+            _require(type(histogram["capacity"]) is int and histogram["capacity"] == 16
+                     and isinstance(histogram["entries"], list) and len(histogram["entries"]) <= 16,
+                     "invalid vtable histogram capacity")
+            for name in ("full", "zero", "getter_unreadable"):
+                _uint(histogram[name], limit, name)
+            keys = set()
+            total = histogram["full"] + histogram["zero"]
+            for entry in histogram["entries"]:
+                _object(entry, {"vtable", "getter", "calls"}, "vtable entry")
+                key = (_address(entry["vtable"], "vtable", nonzero=False),
+                       _address(entry["getter"], "getter", nonzero=False))
+                _require(key != ("0x00000000", "0x00000000") and key not in keys
+                         and _uint(entry["calls"], limit, "vtable calls") > 0, "invalid vtable entry")
+                keys.add(key)
+                total += entry["calls"]
+            if not trace["counts"]["inflight_at_flush"]:
+                _require(total == setup["vtable_unsupported"]
+                         and histogram["getter_unreadable"] <= total, "vtable accounting disagrees")
+        for name in ("resource_calls", "flag_zero", "handle_minus_one", "eligible", "unreadable"):
+            _uint(dispatch[name], limit, name)
+        branches = sum(dispatch[name] for name in
+                       ("flag_zero", "handle_minus_one", "eligible", "unreadable"))
+        _require(abs(dispatch["resource_calls"] - branches) <= trace["counts"]["inflight_at_flush"],
+                 "dispatch loss accounting disagrees")
+    quaternion = []
+    if "quaternion_probe" in trace:
+        probe = _object(trace["quaternion_probe"], {
+            "version", "helper", "component_order", "capacity", "per_evaluation_capacity",
+            "counts", "samples",
+        }, "quaternion probe")
+        _require(type(probe["version"]) is int and probe["version"] == 1
+                 and probe["helper"] == "0x8229ca98"
+                 and probe["component_order"] == "guest_vmx_lanes_0_to_3"
+                 and type(probe["capacity"]) is int and probe["capacity"] == 128
+                 and type(probe["per_evaluation_capacity"]) is int
+                 and probe["per_evaluation_capacity"] == 8, "unsupported quaternion probe")
+        qc = _object(probe["counts"], {
+            "seen", "invalid_context", "invalid_input", "invalid_output",
+            "per_evaluation_full", "total_full", "parent_dropped",
+        }, "quaternion counts")
+        for name, value in qc.items():
+            _uint(value, limit, name)
+        quaternion = probe["samples"]
+        _require(isinstance(quaternion, list) and len(quaternion) <= 128,
+                 "invalid quaternion sample count")
+        _require(abs(qc["seen"] - (len(quaternion) + sum(
+            qc[name] for name in qc if name != "seen"))) <=
+            9 * trace["counts"]["inflight_at_flush"], "quaternion loss accounting disagrees")
+        evaluations = {sample["event_id"]: sample for sample in trace["evaluation"]}
+        per_parent = Counter()
+        for sample in quaternion:
+            _object(sample, {"caller", "bone", "factor", "left", "right", "result"} |
+                    EVENT_FIELDS, "quaternion sample")
+            _require(isinstance(sample["caller"], str) and sample["caller"] in QUATERNION_CALLERS
+                     and _uint(sample["parent_event_id"], limit, "quaternion parent") in evaluations,
+                     "unbound quaternion sample")
+            _uint(sample["bone"], trace["identity"]["bones"] - 1, "quaternion bone")
+            _require(abs(_number(sample["factor"], "quaternion factor")) <= 3.4028236e38,
+                     "quaternion factor exceeds float32")
+            for name in ("left", "right", "result"):
+                _require(isinstance(sample[name], list) and len(sample[name]) == 4,
+                         "invalid quaternion vector")
+                for component in sample[name]:
+                    _require(abs(_number(component, "quaternion component")) <= 3.4028236e38,
+                             "quaternion component exceeds float32")
+            per_parent[sample["parent_event_id"]] += 1
+        _require(all(count <= 8 for count in per_parent.values()), "per-evaluation capacity exceeded")
+    signal = []
+    if "signal_probe" in trace:
+        try:
+            signal = validate_signal_probe(trace)
+        except SignalCaptureError as error:
+            raise AnalysisError(str(error)) from error
+    clock = _object(trace["clock"], {"kind", "frequency"}, "clock")
+    _require(clock["kind"] == "performance_counter" and
+             _uint(clock["frequency"], limit, "clock frequency") > 0, "invalid clock")
+    identity, counts = trace["identity"], trace["counts"]
+    generations = [
+        _uint(identity[name], limit, name)
+        for name in ("actor_generation", "instance_generation", "ba_generation")
+    ]
+    if trace["selected"]:
+        actor, instance, ba = generations
+        _require(instance > 0 and ba > 0 and instance != ba, "invalid resource generations")
+        if trace["filter"]["scope"] == "actor":
+            _require(actor > 0 and actor not in (instance, ba), "invalid actor generation")
+        else:
+            _require(actor == 0, "resource scope claims actor generation")
+    else:
+        _require(not any(generations), "unselected trace claims generations")
+
+    source = _object(identity["source"], {
+        "status", "archive_generation", "archive_slot", "archive_content_sha256", "member_sha256",
+        "member_index", "archive_size", "member_size",
+    }, "source")
+    _require(source["status"] in ("resolved", "unavailable"), "invalid source status")
+    if source["status"] == "unavailable":
+        _require(source["archive_generation"] == source["archive_size"] == source["member_size"] == 0
+                 and all(type(source[name]) is int for name in (
+                     "archive_generation", "archive_size", "member_size"))
+                 and source["archive_content_sha256"] is None
+                 and source["archive_slot"] is None
+                 and source["member_sha256"] is None and source["member_index"] is None,
+                 "unavailable source claims provenance")
+    else:
+        generation = _uint(source["archive_generation"], limit, "archive generation")
+        _uint(source["archive_slot"], 63, "archive slot")
+        archive_size = _uint(source["archive_size"], MAX_ARCHIVE, "archive size")
+        member_size = _uint(source["member_size"], 32 * 1024 * 1024, "member size")
+        _uint(source["member_index"], 4095, "member index")
+        _require(trace["selected"] and generation > 0 and generation not in generations
+                 and 4 <= archive_size and 0 < member_size <= archive_size,
+                 "invalid source bounds or generation")
+        for name in ("archive_content_sha256", "member_sha256"):
+            _require(isinstance(source[name], str) and SHA256.fullmatch(source[name]) is not None,
+                     f"invalid {name}")
+
+    _require(counts["counter_saturated"] <= 1, "invalid saturation flag")
+    events = {}
+    for samples in (trace["controller"], trace["queue"], trace["evaluation"], quaternion, signal):
+        for sample in samples:
+            event_id = _uint(sample["event_id"], limit, "event id")
+            parent = _uint(sample["parent_event_id"], limit, "parent event id")
+            begin = _uint(sample["begin_tick"], limit, "begin tick")
+            end = _uint(sample["end_tick"], limit, "end tick")
+            _require(0 < event_id <= counts["events_started"] and parent < event_id
+                     and begin <= end and event_id not in events, "invalid or duplicate event")
+            events[event_id] = (parent, begin, end)
+    abandoned = counts["events_abandoned"]
+    inflight = counts["events_inflight_at_flush"]
+    _require(counts["events_started"] == len(events) + abandoned + inflight
+             and inflight <= counts["inflight_at_flush"]
+             and abandoned >= sum(counts[f"{name}_full"] for name in (
+                 "controller", "queue", "evaluation")), "event loss accounting disagrees")
+    missing_parents = set()
+    for parent, begin, end in events.values():
+        if not parent:
+            continue
+        if parent not in events:
+            missing_parents.add(parent)
+        else:
+            _, parent_begin, parent_end = events[parent]
+            _require(parent_begin <= begin <= end <= parent_end, "event outside parent interval")
+    _require(len(missing_parents) <= abandoned + inflight, "missing event parents exceed loss")
+
+
 def parse_trace(raw: bytes) -> dict:
+    value = _json(raw, MAX_TRACE)
+    _require(isinstance(value, dict) and type(value.get("version")) is int
+             and value["version"] in (2, 3), "unsupported trace schema or probe")
+    version = value["version"]
     trace = _object(
-        _json(raw, MAX_TRACE),
+        value,
         {
             "schema",
             "version",
@@ -193,14 +422,17 @@ def parse_trace(raw: bytes) -> dict:
             "controller",
             "queue",
             "evaluation",
-        },
+        } | ({"clock"} if version == 3 else set())
+        | ({"dispatch"} if version == 3 and "dispatch" in value else set())
+        | ({"quaternion_probe"} if version == 3 and "quaternion_probe" in value else set())
+        | ({"signal_probe"} if version == 3 and "signal_probe" in value else set()),
         "trace",
     )
     _require(
         trace["schema"] == TRACE_SCHEMA
         and type(trace["version"]) is int
-        and trace["version"] == 2
-        and trace["sources"] == SOURCES,
+        and (trace["sources"] in (SOURCES_V3, SOURCES_V3_LEGACY)
+             if version == 3 else trace["sources"] == SOURCES),
         "unsupported trace schema or probe",
     )
     _require(type(trace["selected"]) is bool, "invalid selection flag")
@@ -217,9 +449,12 @@ def parse_trace(raw: bytes) -> dict:
             "concurrent_shared_ba",
             "reentrant",
             "two_transitions",
+            *({"untracked_lifetime", "registry_full", "counter_overflow",
+               "clock_failure", "concurrent_probe"} if version == 3 else set()),
         },
         "invalid stop reason",
     )
+    _require(version != 3 or trace["stop_reason"] != "none", "incomplete trace")
     filters = _object(trace["filter"], {"scope", "actor", "clip"}, "filter")
     _require(
         isinstance(filters["scope"], str) and filters["scope"] in {"actor", "resource"},
@@ -232,7 +467,7 @@ def parse_trace(raw: bytes) -> dict:
     if filters["clip"] != "all":
         _uint(filters["clip"], 4095, "clip filter")
 
-    identity = _object(trace["identity"], IDENTITY, "identity")
+    identity = _object(trace["identity"], IDENTITY_V3 if version == 3 else IDENTITY, "identity")
     for field in (
         "actor",
         "actor_vtable",
@@ -260,8 +495,8 @@ def parse_trace(raw: bytes) -> dict:
         and FINGERPRINT.fullmatch(identity["name_fnv1a64"]) is not None,
         "invalid basename fingerprint",
     )
-    counts = _object(trace["counts"], COUNTERS, "counters")
-    for name in COUNTERS:
+    counts = _object(trace["counts"], COUNTERS_V3 if version == 3 else COUNTERS, "counters")
+    for name in counts:
         _uint(counts[name], (1 << 64) - 1, name)
     for name, capacity in (("controller", 256), ("queue", 64), ("evaluation", 64)):
         _require(
@@ -306,6 +541,8 @@ def parse_trace(raw: bytes) -> dict:
             and counts["resource_bindings"] == 0,
             "unselected trace claims a binding",
         )
+        if version == 3:
+            _validate_v3(trace)
         return trace
 
     for field in ("manager", "instance", "ba"):
@@ -373,7 +610,7 @@ def parse_trace(raw: bytes) -> dict:
                 "before_time",
                 "after_time",
                 "step",
-            },
+            } | (EVENT_FIELDS if version == 3 else set()),
             "controller sample",
         )
         _address(sample["caller"], "controller return")
@@ -382,7 +619,7 @@ def parse_trace(raw: bytes) -> dict:
         for field in ("before_time", "after_time", "step"):
             _number(sample[field], field)
     for sample in trace["queue"]:
-        _object(sample, {"caller", "clip", "frame"}, "queue sample")
+        _object(sample, {"caller", "clip", "frame"} | (EVENT_FIELDS if version == 3 else set()), "queue sample")
         _address(sample["caller"], "queue return")
         clip(sample["clip"])
         _number(sample["frame"], "queue frame")
@@ -396,7 +633,7 @@ def parse_trace(raw: bytes) -> dict:
                 "queue_count",
                 "pose_outputs",
                 "invalid_outputs",
-            },
+            } | (EVENT_FIELDS if version == 3 else set()),
             "evaluation sample",
         )
         _address(sample["caller"], "evaluation return")
@@ -416,15 +653,50 @@ def parse_trace(raw: bytes) -> dict:
         and counts["invalid"] >= counts["invalid_outputs"],
         "pose counters disagree",
     )
+    if version == 3:
+        _validate_v3(trace)
     return trace
 
 
 def parse_route(raw: bytes) -> dict:
-    route = _object(_json(raw, MAX_ROUTE), ROUTE_FIELDS, "route")
+    value = _json(raw, MAX_ROUTE)
+    _require(isinstance(value, dict) and type(value.get("version")) is int
+             and value["version"] in (3, 4), "unsupported route schema")
+    route = _object(
+        value,
+        ROUTE_FIELDS
+        | ({"clock_mode"} if value["version"] == 4 else set())
+        | (
+            {"binary_provenance"}
+            if value["version"] == 4 and "binary_provenance" in value
+            else set()
+        )
+        | (
+            {"quaternion_probe"}
+            if value["version"] == 4 and "quaternion_probe" in value
+            else set()
+        )
+        | (
+            {"signal_probe"}
+            if value["version"] == 4 and "signal_probe" in value
+            else set()
+        )
+        | (
+            {
+                "attachment_probe",
+                "attachment_attempt",
+                "directional_keys_posted",
+                "attachment_capture_exists",
+            }
+            if value["version"] == 4 and "attachment_probe" in value
+            else set()
+        ),
+        "route",
+    )
     _require(
         route["schema"] == ROUTE_SCHEMA
         and type(route["version"]) is int
-        and route["version"] == 3,
+        and route["version"] in (3, 4),
         "unsupported route schema",
     )
     _require(
@@ -437,6 +709,49 @@ def parse_route(raw: bytes) -> dict:
         and route["frame_rate_target"] in (0, 30, 40, 60),
         "invalid presentation target",
     )
+    if route["version"] == 4:
+        _require(route["clock_mode"] == ("original" if route["frame_rate_target"] == 0
+                                         else "presentation_target"), "invalid clock mode")
+        if "binary_provenance" in route:
+            provenance = _object(
+                route["binary_provenance"],
+                {"runtime_dll", "gpu_dll", *BINARY_PROVENANCE_HASH_FIELDS},
+                "binary provenance",
+            )
+            runtime = provenance["runtime_dll"]
+            _require(
+                isinstance(runtime, str)
+                and runtime in RUNTIME_PLUGINS
+                and provenance["gpu_dll"] == RUNTIME_PLUGINS[runtime],
+                "invalid runtime/GPU pair",
+            )
+            for name in BINARY_PROVENANCE_HASH_FIELDS:
+                _require(
+                    isinstance(provenance[name], str)
+                    and SHA256.fullmatch(provenance[name]) is not None,
+                    "invalid binary provenance hash",
+                )
+        if "quaternion_probe" in route:
+            _require(route["quaternion_probe"] is True, "invalid quaternion opt-in")
+        if "signal_probe" in route:
+            _require(route["signal_probe"] is True, "invalid signal opt-in")
+        if "attachment_probe" in route:
+            _require(
+                route["attachment_probe"] is True
+                and type(route["attachment_capture_exists"]) is bool
+                and isinstance(route["attachment_attempt"], str)
+                and route["attachment_attempt"] in {
+                    "candidate", "alternate-weapon-control", "second-character"
+                },
+                "invalid attachment attempt",
+            )
+            _uint(route["directional_keys_posted"], 1, "directional input count")
+            _require(
+                not route["directional_keys_posted"]
+                or (route["foreground_observed"] is True
+                    and route["attachment_attempt"] != "candidate"),
+                "attachment input lacks foreground ownership",
+            )
     _require(
         type(route["maximum_seconds"]) is int and 20 <= route["maximum_seconds"] <= 240,
         "invalid deadline",
@@ -495,16 +810,183 @@ def _stream(samples: list[dict], field: str, clip_field: str) -> dict:
     }
 
 
+def trace_has_integrity_loss(trace: dict) -> bool:
+    return any(trace["counts"][name] for name in TRACE_INTEGRITY_LOSS_COUNTERS)
+
+
+def trace_has_event_identity_loss(trace: dict) -> bool:
+    return trace["version"] != 3 or any(
+        trace["counts"][name] for name in TRACE_EVENT_IDENTITY_LOSS_COUNTERS
+    )
+
+
+def _probe_losses(trace: dict) -> tuple[bool, bool]:
+    signal = trace.get("signal_probe")
+    signal_loss = bool(
+        signal
+        and (
+            any(signal["losses"].values())
+            or any(
+                count[field]
+                for count in signal["counts"].values()
+                for field in ("full", "unreadable", "skipped")
+            )
+        )
+    )
+    quaternion = trace.get("quaternion_probe")
+    quaternion_loss = bool(
+        quaternion
+        and any(value for name, value in quaternion["counts"].items() if name != "seen")
+    )
+    return signal_loss, quaternion_loss
+
+
+def _correlation_events(trace: dict) -> tuple[list[dict], bool]:
+    events = []
+    actor_identity = None
+    if trace["selected"] and trace["filter"]["scope"] == "actor":
+        actor_identity = (
+            trace["identity"]["actor"],
+            trace["identity"]["actor_generation"],
+        )
+    for stream in ("controller", "queue", "evaluation"):
+        for sample in trace[stream]:
+            event = {
+                "stream": stream,
+                **{
+                    name: sample[name]
+                    for name in (
+                        "event_id",
+                        "parent_event_id",
+                        "begin_tick",
+                        "end_tick",
+                        "caller",
+                    )
+                },
+            }
+            if stream == "controller":
+                event.update(
+                    before_clip=sample["before_clip"], after_clip=sample["after_clip"]
+                )
+            else:
+                event["clip"] = sample["clip"]
+            if actor_identity:
+                event["actor"], event["actor_generation"] = actor_identity
+            events.append(event)
+    for sample in trace.get("quaternion_probe", {}).get("samples", []):
+        event = {
+            "stream": "quaternion",
+            **{
+                name: sample[name]
+                for name in (
+                    "event_id",
+                    "parent_event_id",
+                    "begin_tick",
+                    "end_tick",
+                    "caller",
+                    "bone",
+                )
+            },
+        }
+        if actor_identity:
+            event["actor"], event["actor_generation"] = actor_identity
+        events.append(event)
+    signal_samples = trace.get("signal_probe", {}).get("samples", [])
+    for sample in signal_samples:
+        event = {
+            "stream": "signal_" + sample["type"],
+            **{
+                name: sample[name]
+                for name in (
+                    "event_id",
+                    "parent_event_id",
+                    "begin_tick",
+                    "end_tick",
+                    "caller",
+                )
+            },
+        }
+        if "actor" in sample:
+            event.update(
+                actor=sample["actor"], actor_generation=sample["actor_generation"]
+            )
+        events.append(event)
+    events.sort(key=lambda event: event["event_id"])
+    event_by_id = {event["event_id"]: event for event in events}
+    signal_identity_complete = True
+    for sample in signal_samples:
+        kind = sample["type"]
+        if kind in {"ba_load", "as_load", "info_load"}:
+            continue
+        event = event_by_id[sample["event_id"]]
+        if kind == "selection":
+            parent = event["parent_event_id"]
+            while parent and parent in event_by_id:
+                ancestor = event_by_id[parent]
+                if ancestor["stream"] == "signal_request":
+                    event.update(
+                        actor=ancestor["actor"],
+                        actor_generation=ancestor["actor_generation"],
+                    )
+                    break
+                parent = ancestor["parent_event_id"]
+        signal_identity_complete &= (
+            actor_identity is not None
+            and (event.get("actor"), event.get("actor_generation")) == actor_identity
+        )
+        if kind in {"setup", "group"}:
+            signal_identity_complete &= sample["identity_bound"] and all(
+                sample[field] == trace["identity"][field]
+                for field in (
+                    "instance",
+                    "instance_generation",
+                    "ba",
+                    "ba_generation",
+                    "signal",
+                    "info",
+                )
+            )
+        if kind in {"request", "selection", "install"}:
+            signal_identity_complete &= (
+                sample["info"] == trace["identity"]["info"]
+                and sample["info_generation"] > 0
+            )
+        if kind == "group":
+            signal_identity_complete &= sample["group_read"] and sample["time_read"]
+        if kind == "dispatch":
+            signal_identity_complete &= sample["group_read"] and sample["record_read"]
+    return events, signal_identity_complete
+
+
+def trace_has_correlation_loss(trace: dict) -> bool:
+    if trace_has_integrity_loss(trace) or trace_has_event_identity_loss(trace):
+        return True
+    signal_loss, quaternion_loss = _probe_losses(trace)
+    return signal_loss or quaternion_loss or not _correlation_events(trace)[1]
+
+
+def route_binary_provenance_status(route: dict) -> str:
+    if "binary_provenance" in route:
+        return "recorded_not_independently_verified"
+    if route["version"] == 4:
+        return "unverified_historical_v4_route"
+    return "unverified_legacy_route"
+
+
 def analyze_run(
     trace_raw: bytes, route_raw: bytes, *, sibling_paths_checked: bool = False
 ) -> dict:
-    """Summarize one v2 capture and v3 route; never align independent arrays."""
+    """Summarize a bounded capture and route; never align arrays by position."""
     trace, route = parse_trace(trace_raw), parse_route(route_raw)
     reasons = []
     if not sibling_paths_checked:
         reasons.append("route_pairing_not_verified")
     if route["trace_scope"] != trace["filter"]["scope"]:
         reasons.append("scope_mismatch")
+    if route.get("quaternion_probe", False) != ("quaternion_probe" in trace):
+        reasons.append("quaternion_opt_in_mismatch")
+    if route.get("signal_probe", False) != ("signal_probe" in trace):
+        reasons.append("signal_opt_in_mismatch")
     if not route["enabled"] or not route["capture_exists"]:
         reasons.append("capture_not_enabled_or_missing")
     if not route["window_observed"] or not route["input_idle_observed"]:
@@ -519,18 +1001,25 @@ def analyze_run(
         reasons.append("no_samples")
     if trace["stop_reason"] != "shutdown":
         reasons.append("probe_stopped_before_shutdown")
-    if any(
-        trace["counts"][name]
-        for name in (
-            "invalid",
-            "invalid_outputs",
-            "reentrant",
-            "concurrent",
-            "lock_dropped",
-            "inflight_at_flush",
-        )
-    ):
+    if trace_has_integrity_loss(trace):
         reasons.append("invalid_concurrent_dropped_or_inflight")
+    correlation_reasons = list(reasons)
+    events = None
+    if trace["version"] == 2:
+        correlation_reasons.append("legacy_trace_has_no_shared_event_ids")
+    else:
+        if trace_has_event_identity_loss(trace):
+            correlation_reasons.append("event_or_identity_loss")
+        if route["version"] != 4:
+            correlation_reasons.append("route_clock_mode_not_recorded")
+        events, signal_identity_complete = _correlation_events(trace)
+        signal_loss, quaternion_loss = _probe_losses(trace)
+        if signal_loss:
+            correlation_reasons.append("signal_probe_loss")
+        if quaternion_loss:
+            correlation_reasons.append("quaternion_probe_loss")
+        if not signal_identity_complete:
+            correlation_reasons.append("signal_actor_identity_incomplete_or_mismatched")
 
     controller = _stream(trace["controller"], "before_time", "before_clip")
     controller["clip_changes_in_retained_calls"] = sum(
@@ -566,7 +1055,7 @@ def analyze_run(
         "filter": trace["filter"],
         "selected": trace["selected"],
         "identity": trace["identity"],
-        "sources": SOURCES,
+        "sources": trace["sources"],
         "stop_reason": trace["stop_reason"],
         "counts": trace["counts"],
         "streams": {
@@ -580,11 +1069,54 @@ def analyze_run(
             else "not_established"
             for name in ("controller", "queue", "evaluation")
         },
-        "recorded_pose_values": 0,
+        "recorded_pose_values": len(trace.get("quaternion_probe", {}).get("samples", [])),
         "recorded_wall_or_simulation_timestamps": 0,
-        "recorded_cross_stream_sequence_ids": 0,
+        "recorded_cross_stream_sequence_ids": (
+            sum(len(trace[name]) for name in ("controller", "queue", "evaluation"))
+            + len(trace.get("quaternion_probe", {}).get("samples", []))
+            + len(trace.get("signal_probe", {}).get("samples", []))
+            if trace["version"] == 3 else 0
+        ),
         "interpretation": "presentation_target_is_not_source_fps",
     }
+    result["route"]["binary_provenance_status"] = route_binary_provenance_status(route)
+    if "binary_provenance" in route:
+        result["route"]["binary_provenance"] = dict(route["binary_provenance"])
+    if route["version"] == 4:
+        result["route"]["clock_mode"] = route["clock_mode"]
+    result["correlation"] = {
+        "eligible": not correlation_reasons,
+        "exclusion_reasons": correlation_reasons,
+        "event_ids": "shared_sequence" if trace["version"] == 3 else "unavailable",
+        "nested_events": (
+            sum(bool(sample["parent_event_id"]) for name in ("controller", "queue", "evaluation")
+                for sample in trace[name])
+            + sum(bool(sample["parent_event_id"])
+                  for sample in trace.get("quaternion_probe", {}).get("samples", []))
+            + sum(bool(sample["parent_event_id"])
+                  for sample in trace.get("signal_probe", {}).get("samples", []))
+            if trace["version"] == 3 else 0
+        ),
+        "events": events,
+        "clock": (
+            {"kind": "performance_counter", "frequency": trace["clock"]["frequency"],
+             "interpretation": "host_ticks_not_simulation_time"}
+            if trace["version"] == 3 else None
+        ),
+    }
+    if trace["version"] == 3:
+        result["host_clock_timing"] = _analyze_host_clock_timing(trace, not correlation_reasons)
+    if "dispatch" in trace:
+        dispatch = trace["dispatch"]
+        result["dispatch"] = {key: value for key, value in dispatch.items() if key != "setup_vtables"}
+        if "setup_vtables" in dispatch:
+            vtable_summary = dispatch["setup_vtables"]
+            result["dispatch"]["setup_vtables"] = {
+                key: vtable_summary[key] for key in ("capacity", "full", "zero", "getter_unreadable")
+            } | {"distinct": len(vtable_summary["entries"]),
+                 "recorded_calls": sum(entry["calls"] for entry in vtable_summary["entries"])}
+    if "quaternion_probe" in trace:
+        result["quaternion_probe"] = _analyze_quaternion_probe(trace, not correlation_reasons)
     return result
 
 
@@ -654,8 +1186,86 @@ def _candidate_clip(clip: Any, trace: dict) -> dict:
     }
 
 
+def _source_quaternion_correlations(trace: dict, animation: Any) -> dict:
+    """Compare bounded helper inputs with source keys without emitting either."""
+    evaluations = {sample["event_id"]: sample for sample in trace["evaluation"]}
+    counts = Counter({
+        "samples": 0, "blend_site_skipped": 0, "missing_rotation_track": 0,
+        "key_limit_exceeded": 0, "candidate_pair_limit_exceeded": 0,
+        "both_inputs_signed_matched": 0, "both_inputs_sign_equivalent_matched": 0,
+        "factor_and_bracket_consistent": 0, "ambiguous_consistent_pairs": 0,
+    })
+    maximum_input_residual = None
+    maximum_best_factor_residual = None
+    for sample in trace["quaternion_probe"]["samples"]:
+        counts["samples"] += 1
+        if sample["caller"] == "0x8229a6a4":
+            counts["blend_site_skipped"] += 1
+            continue
+        evaluation = evaluations[sample["parent_event_id"]]
+        clip = animation.clips[evaluation["clip"]]
+        track = next((track for track in clip.tracks if track.bone_index == sample["bone"]), None)
+        if track is None or not track.rotation_keys:
+            counts["missing_rotation_track"] += 1
+            continue
+        if len(track.rotation_keys) > 8192:
+            counts["key_limit_exceeded"] += 1
+            continue
+        matches = []
+        signed = []
+        best_errors = []
+        for side in ("left", "right"):
+            value = sample[side]
+            hits = []
+            signed_hit = False
+            best = None
+            for key in track.rotation_keys:
+                direct = max(abs(value[i] - key.value[i]) for i in range(4))
+                flipped = max(abs(value[i] + key.value[i]) for i in range(4))
+                error = min(direct, flipped)
+                best = error if best is None else min(best, error)
+                signed_hit |= direct <= 1e-4
+                if error <= 1e-4:
+                    hits.append(key.frame)
+            matches.append(hits)
+            signed.append(signed_hit)
+            best_errors.append(best)
+        if all(signed):
+            counts["both_inputs_signed_matched"] += 1
+        if not all(matches):
+            continue
+        counts["both_inputs_sign_equivalent_matched"] += 1
+        maximum_input_residual = max(
+            max(best_errors), maximum_input_residual if maximum_input_residual is not None else 0)
+        if len(matches[0]) * len(matches[1]) > 4096:
+            counts["candidate_pair_limit_exceeded"] += 1
+            continue
+        time, factor = evaluation["time"], sample["factor"]
+        differences = [
+            abs((time - left) / (right - left) - factor)
+            for left in matches[0] for right in matches[1]
+            if left < right and left <= time <= right
+        ]
+        if differences:
+            best = min(differences)
+            maximum_best_factor_residual = max(
+                best, maximum_best_factor_residual
+                if maximum_best_factor_residual is not None else 0)
+            consistent = sum(value <= 1e-4 for value in differences)
+            counts["factor_and_bracket_consistent"] += consistent > 0
+            counts["ambiguous_consistent_pairs"] += consistent > 1
+    return {
+        "scope": "verified_member_only_not_actor_or_runtime_rule",
+        "component_order": "guest_vmx_lanes_0_to_3_vs_parser_xyzw_candidate",
+        "input_component_tolerance": 1e-4, "factor_tolerance": 1e-4,
+        "counts": dict(counts),
+        "maximum_best_input_component_residual": maximum_input_residual,
+        "maximum_best_factor_residual": maximum_best_factor_residual,
+    }
+
+
 def analyze_archive_candidates(trace: dict, archive: Any) -> dict:
-    """Examine fingerprint candidates in memory; this does not prove resolution."""
+    """Examine candidates and verify any resolver-reported content identity."""
     if not trace["selected"]:
         return {"binding": "unselected", "matching_members": 0, "candidates": []}
     identity = trace["identity"]
@@ -707,13 +1317,49 @@ def analyze_archive_candidates(trace: dict, archive: Any) -> dict:
                 ],
             }
         )
-    return {
+    result = {
         "binding": "candidate_fingerprint_and_counts_not_resolver_proof",
         "archive_sha256": archive.source_sha256,
         "matching_members": len(members),
         "rejected_distinct_payloads": rejected,
         "candidates": sorted(candidates, key=lambda item: item["member_sha256"]),
     }
+    if trace["version"] == 3 and identity["source"]["status"] == "resolved":
+        source = identity["source"]
+        result["archive_content_sha256"] = archive.decompressed_sha256
+        if archive.decompressed_sha256 != source["archive_content_sha256"]:
+            result["resolver_comparison"] = "archive_content_hash_mismatch"
+        else:
+            index = source["member_index"]
+            _require(archive.decompressed_size == source["archive_size"]
+                     and index < len(archive.entries), "resolver archive metadata mismatch")
+            entry = archive.entries[index]
+            try:
+                selected_name = entry.name.encode("ascii").lower()
+                earlier = any(previous.name.encode("ascii").lower() == selected_name
+                              for previous in archive.entries[:index])
+                name_matches = fingerprint(entry.name) == (
+                    identity["name_fnv1a64"], identity["name_length"])
+            except UnicodeEncodeError as error:
+                raise AnalysisError("non-ASCII resolver member identity") from error
+            _require(entry.index == index and entry.size == source["member_size"]
+                     and hashlib.sha256(archive.member_bytes(entry)).hexdigest() == source["member_sha256"]
+                     and name_matches and not earlier, "resolver member identity mismatch")
+            try:
+                animation = parse_character_ba(archive.member_bytes(entry), label="resolver source")
+            except N3FormatError as error:
+                raise AnalysisError("resolver member failed structural validation") from error
+            _require(len(animation.bones) == identity["bones"]
+                     and len(animation.clips) == identity["clips"],
+                     "resolver member structure mismatch")
+            result["binding"] = "resolver_observed_and_content_matched"
+            result["resolver_comparison"] = "content_and_member_index_matched"
+            result["resolver_archive_slot"] = source["archive_slot"]
+            result["resolver_member_index"] = index
+            if "quaternion_probe" in trace:
+                result["source_quaternion_correlations"] = _source_quaternion_correlations(
+                    trace, animation)
+    return result
 
 
 ABS_TOLERANCE = 1e-5
@@ -729,6 +1375,50 @@ EVENTS = frozenset(
     {"active", "completed", "wrapped", "transitioned", "clamped", "unknown"}
 )
 MAX_CASE_VALUE = 1e12
+
+
+def _analyze_host_clock_timing(trace: dict, correlation_eligible: bool) -> dict:
+    evaluations = sorted(trace["evaluation"], key=lambda sample: sample["event_id"])
+    skipped = {"clip_or_caller_changed": 0, "overlap_or_clock_reversal": 0, "frame_reversal": 0}
+    pairs = []
+    for previous, current in itertools.pairwise(evaluations):
+        if previous["clip"] != current["clip"] or previous["caller"] != current["caller"]:
+            skipped["clip_or_caller_changed"] += 1
+        elif (previous["end_tick"] > current["begin_tick"]
+              or previous["begin_tick"] >= current["begin_tick"]):
+            skipped["overlap_or_clock_reversal"] += 1
+        elif current["time"] < previous["time"]:
+            skipped["frame_reversal"] += 1
+        else:
+            elapsed = (current["begin_tick"] - previous["begin_tick"]) / trace["clock"]["frequency"]
+            pairs.append((elapsed, current["time"] - previous["time"]))
+    candidates = {}
+    for fps in FPS_CANDIDATES:
+        errors = [abs(frames - fps * elapsed) for elapsed, frames in pairs]
+        candidates[str(fps)] = {
+            "tested": len(errors),
+            "median_frame_residual": statistics.median(errors) if errors else None,
+            "maximum_frame_residual": max(errors) if errors else None,
+            "rms_frame_residual": math.sqrt(math.fsum(error * error for error in errors) / len(errors))
+            if errors else None,
+        }
+    return {
+        "status": "observed" if pairs else "unavailable",
+        "clock": "host_performance_counter_not_simulation_time",
+        "interpretation": "evaluator_frame_delta_vs_candidate_rate_times_host_elapsed_not_source_fps",
+        "correlation_eligible": correlation_eligible,
+        "observed_pairs": len(pairs),
+        "skipped_pairs": skipped,
+        "median_host_interval_seconds": statistics.median(elapsed for elapsed, _ in pairs) if pairs else None,
+        "candidates": candidates,
+        "discriminating_pairs": {
+            f"{left}_vs_{right}": sum(
+                abs((left - right) * elapsed) > 10 * ABS_TOLERANCE for elapsed, _ in pairs
+            )
+            for left, right in itertools.combinations(FPS_CANDIDATES, 2)
+        },
+        "conclusion": "unknown_requires_simulation_clock_and_two_independently_bound_profiles",
+    }
 
 
 def _case_number(value: Any, label: str) -> float:
@@ -828,6 +1518,95 @@ def _residual(
         for difference, a, b in zip(differences, predicted, observed, strict=True)
     )
     return compatible, max(differences)
+
+
+def _analyze_quaternion_probe(trace: dict, correlation_eligible: bool) -> dict:
+    probe = trace["quaternion_probe"]
+    evaluations = {sample["event_id"]: sample for sample in trace["evaluation"]}
+    groups: dict[str, dict] = {}
+    for sample in probe["samples"]:
+        caller = sample["caller"]
+        group = groups.setdefault(caller, {
+            "role": "post_evaluation_blend" if caller == "0x8229a6a4"
+                    else "candidate_key_interpolation",
+            "samples": 0, "integer_evaluation_inputs": 0, "quarter_evaluation_inputs": 0,
+            "three_quarter_evaluation_inputs": 0, "other_fractional_inputs": 0,
+            "integer_factors": 0, "quarter_factors": 0, "three_quarter_factors": 0,
+            "other_fractional_factors": 0, "negative_input_dots": 0,
+            "discriminating_pairs": {}, "candidates": {},
+        })
+        group["samples"] += 1
+        frame = float(evaluations[sample["parent_event_id"]]["time"])
+        fraction = frame - math.floor(frame)
+        key = ("integer_evaluation_inputs" if fraction == 0 else
+               "quarter_evaluation_inputs" if fraction == 0.25 else
+               "three_quarter_evaluation_inputs" if fraction == 0.75 else
+               "other_fractional_inputs")
+        group[key] += 1
+        left, right, observed = (tuple(float(value) for value in sample[name])
+                                 for name in ("left", "right", "result"))
+        factor = float(sample["factor"])
+        factor_fraction = factor - math.floor(factor)
+        factor_key = ("integer_factors" if factor_fraction == 0 else
+                      "quarter_factors" if factor_fraction == 0.25 else
+                      "three_quarter_factors" if factor_fraction == 0.75 else
+                      "other_fractional_factors")
+        group[factor_key] += 1
+        group["negative_input_dots"] += sum(a * b for a, b in zip(left, right, strict=True)) < 0
+        predictions = {
+            "hold_left": left,
+            "hold_right": right,
+            **{name: value for name, value in _quaternion_predictions(left, right, factor).items()
+               if name.endswith("_sign_preserved")},
+        }
+        for name, predicted in predictions.items():
+            stats = group["candidates"].setdefault(name, {
+                "tested": 0, "component_matches": 0,
+                "minimum_component_residual": None, "maximum_component_residual": None,
+                "maximum_orientation_residual": None, "_squared_residual_sum": 0.0,
+            })
+            component = _residual(predicted, observed, "component")
+            orientation = _residual(predicted, observed, "orientation")
+            if component is not None:
+                stats["tested"] += 1
+                stats["component_matches"] += component[0]
+                previous = stats["maximum_component_residual"]
+                low = stats["minimum_component_residual"]
+                stats["minimum_component_residual"] = (
+                    component[1] if low is None else min(low, component[1]))
+                stats["maximum_component_residual"] = (
+                    component[1] if previous is None else max(previous, component[1]))
+                stats["_squared_residual_sum"] += component[1] ** 2
+            if orientation is not None:
+                previous = stats["maximum_orientation_residual"]
+                stats["maximum_orientation_residual"] = (
+                    orientation[1] if previous is None else max(previous, orientation[1]))
+        for left_name, right_name in (
+            ("hold_left", "linear_raw_preserve_sign_preserved"),
+            ("linear_raw_preserve_sign_preserved", "linear_normalized_preserve_sign_preserved"),
+            ("linear_normalized_preserve_sign_preserved", "slerp_unit_inputs_preserve_sign_preserved"),
+            ("linear_raw_preserve_sign_preserved", "linear_raw_shortest_sign_preserved"),
+        ):
+            a, b = predictions[left_name], predictions[right_name]
+            pair = f"{left_name}_vs_{right_name}"
+            group["discriminating_pairs"].setdefault(pair, 0)
+            if a is not None and b is not None:
+                difference = max(abs(x - y) for x, y in zip(a, b, strict=True))
+                group["discriminating_pairs"][pair] += difference > 10 * ABS_TOLERANCE
+    for group in groups.values():
+        for stats in group["candidates"].values():
+            squared = stats.pop("_squared_residual_sum")
+            stats["rms_max_component_residual"] = (
+                math.sqrt(squared / stats["tested"]) if stats["tested"] else None)
+    return {
+        "counts": probe["counts"], "sample_count": len(probe["samples"]),
+        "component_order": probe["component_order"],
+        "absolute_tolerance": ABS_TOLERANCE, "relative_tolerance": REL_TOLERANCE,
+        "discrimination_threshold": 10 * ABS_TOLERANCE,
+        "correlation_eligible": correlation_eligible,
+        "sites": {key: groups[key] for key in sorted(groups)},
+        "conclusion": "unknown_requires_discrimination_and_two_independently_bound_profiles",
+    }
 
 
 def _fraction(case: dict) -> float:
@@ -1129,7 +1908,7 @@ def _read_bounded(path: Path, maximum: int) -> bytes:
 
 def _paired_paths(trace: Path, route: Path) -> bool:
     return (
-        trace.name == "animation-trace-v2.json"
+        trace.name in {"animation-trace-v2.json", "animation-trace-v3.json"}
         and trace.parent.name == "user"
         and route.name == "route.json"
         and trace.parent.parent.resolve() == route.parent.resolve()
@@ -1165,6 +1944,8 @@ def main(argv: list[str] | None = None) -> int:
             )
             trace_raw = _read_bounded(trace_path, MAX_TRACE)
             route_raw = _read_bounded(route_path, MAX_ROUTE)
+            _require(trace_path.name == f"animation-trace-v{parse_trace(trace_raw)['version']}.json",
+                     "trace filename does not match schema version")
             run = analyze_run(trace_raw, route_raw, sibling_paths_checked=True)
             if archives:
                 trace = parse_trace(trace_raw)

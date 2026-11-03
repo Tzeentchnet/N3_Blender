@@ -13,6 +13,7 @@ from .errors import N3FormatError
 
 SKIN_FORMAT_PROFILE = "n3.skin.dependencies-v2"
 SKIN_BYTE_ORDER = "big-endian"
+SKIN_SCAN_RECORD_BUDGET = "skin-scan-record-budget"
 
 _SUPPORTED_VERSIONS = {0x1003, 0x1004}
 _REFERENCE_SUFFIXES = {
@@ -259,7 +260,16 @@ def _opaque_ranges(
     return tuple(ranges)
 
 
-def parse_skin(data: bytes, *, label: str = "SKIN asset") -> SkinFile:
+def parse_skin(
+    data: bytes,
+    *,
+    label: str = "SKIN asset",
+    max_scan_records: int | None = None,
+) -> SkinFile:
+    if max_scan_records is not None and (
+        type(max_scan_records) is not int or max_scan_records < 0
+    ):
+        raise ValueError("SKIN scan record budget must be a nonnegative integer")
     if len(data) > _MAX_FILE_SIZE:
         raise N3FormatError(
             f"{label}: SKIN file exceeds {_MAX_FILE_SIZE} bytes"
@@ -296,6 +306,17 @@ def parse_skin(data: bytes, *, label: str = "SKIN asset") -> SkinFile:
     references: list[SkinReference] = []
     parameters: list[SkinParameter] = []
     known_ranges = [(0, reader.offset)]
+
+    def require_scan_capacity() -> None:
+        if (
+            max_scan_records is not None
+            and len(references) + len(parameters) >= max_scan_records
+        ):
+            raise N3FormatError(
+                f"{label}: scan record budget {max_scan_records} exceeded",
+                code=SKIN_SCAN_RECORD_BUDGET,
+            )
+
     for offset in range(8, max(8, len(data) - 3)):
         parsed = _sized_ascii_at(data, offset)
         if parsed is None:
@@ -304,6 +325,7 @@ def parse_skin(data: bytes, *, label: str = "SKIN asset") -> SkinFile:
         end = offset + encoded_size
         kind = _reference_kind(value)
         if kind is not None:
+            require_scan_capacity()
             references.append(
                 SkinReference(kind, value, offset, encoded_size)
             )
@@ -312,6 +334,7 @@ def parse_skin(data: bytes, *, label: str = "SKIN asset") -> SkinFile:
 
         parameter = _parameter_at(data, offset)
         if parameter is not None:
+            require_scan_capacity()
             parameters.append(parameter)
             known_ranges.append(
                 (
@@ -334,12 +357,18 @@ def parse_skin(data: bytes, *, label: str = "SKIN asset") -> SkinFile:
             f"{label}: expected exactly one header model reference"
         )
 
-    parsed_passes = [
-        parsed_pass
-        for reference in references
-        if reference.kind == "effect"
-        if (parsed_pass := _pass_at(data, reference)) is not None
-    ]
+    parsed_passes = []
+    for reference in references:
+        if reference.kind != "effect":
+            continue
+        parsed_pass = _pass_at(data, reference)
+        if parsed_pass is not None:
+            parsed_passes.append(parsed_pass)
+            if max_scan_records is not None and len(parsed_passes) > material_slot_count:
+                raise N3FormatError(
+                    f"{label}: parsed {len(parsed_passes)} material passes; "
+                    f"expected {material_slot_count}"
+                )
     if len(parsed_passes) != material_slot_count:
         raise N3FormatError(
             f"{label}: parsed {len(parsed_passes)} material passes; "

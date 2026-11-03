@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import tempfile
 import traceback
+from types import SimpleNamespace
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -25,14 +26,14 @@ from n3_blender.blender_navigation import import_navigation_package
 from n3_blender.blender_resource import import_static_resource_package
 from n3_blender.blender_terrain import import_bsmap_terrain_package
 from n3_blender.blender_character import (
-    _global_source_matrices,
+    _add_skinning,
     _local_source_matrix,
     _rebase_source_pose,
-    _source_matrix_to_blender,
     import_character_package,
 )
 from n3_blender.character import load_character_asset
 from n3_blender.blender_skin import import_skin
+from n3_blender.errors import N3FormatError
 from n3_blender.model import BM_FORMAT_PROFILE
 from n3_blender.registration import register, unregister
 from tests.fixtures import (
@@ -47,6 +48,7 @@ from tests.fixtures import (
     make_bsmap_placement,
     make_camera,
     make_camera_state,
+    make_deformation_packages,
     make_navigation,
     make_pak,
     make_prop_attributes,
@@ -54,6 +56,357 @@ from tests.fixtures import (
     make_skin,
     make_skin_catalog,
 )
+from tools import deformation_matrix as deformation
+
+
+_DEFORMATION_BASIS = (
+    (0.01, 0.0, 0.0, 0.0),
+    (0.0, 0.0, -0.01, 0.0),
+    (0.0, 0.01, 0.0, 0.0),
+    (0.0, 0.0, 0.0, 1.0),
+)
+_FORWARD_FRAMES = (0, 2, 1, 4, 3, 2, 0)
+_REVERSE_FRAMES = (4, 1, 3, 0, 2, 4, 1)
+
+
+def _matrix_rows(value) -> tuple[tuple[float, ...], ...]:
+    return tuple(tuple(float(component) for component in row) for row in value)
+
+
+def _assert_components_close(
+    actual, expected, label: str, tolerance: float = 3e-5
+) -> None:
+    actual_values = tuple(float(value) for value in actual)
+    expected_values = tuple(float(value) for value in expected)
+    assert len(actual_values) == len(expected_values), (
+        label, len(actual_values), len(expected_values)
+    )
+    assert all(
+        math.isfinite(value) for value in (*actual_values, *expected_values)
+    ), (
+        f"{label}: non-finite comparison values"
+    )
+    errors = tuple(
+        abs(a - b) for a, b in zip(actual_values, expected_values, strict=True)
+    )
+    error = max(errors, default=0.0)
+    assert math.isfinite(error) and error <= tolerance, (
+        f"{label}: maximum component error {error:.9g} exceeds {tolerance:.9g}; "
+        f"actual={actual_values!r}, expected={expected_values!r}"
+    )
+
+
+def _assert_matrix_close(actual, expected, label: str) -> None:
+    _assert_components_close(
+        (value for row in actual for value in row),
+        (value for row in expected for value in row),
+        label,
+    )
+
+
+def _sample_deformation(
+    asset, armature, meshes, clip_index: int, frame: int, label: str
+):
+    """Compare evaluated Blender data to the independent source-space oracle."""
+    bpy.context.scene.frame_set(frame + 1)
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated_armature = armature.evaluated_get(depsgraph)
+    animation = asset.animation
+    source_poses = deformation.source_pose(animation, clip_index, frame)
+    basis_inverse = deformation.inverse(_DEFORMATION_BASIS)
+    source_object = (*asset.model.records[0].transform, (0.0, 0.0, 0.0, 1.0))
+    expected_object = deformation.multiply(
+        deformation.multiply(_DEFORMATION_BASIS, source_object), basis_inverse
+    )
+    _assert_matrix_close(
+        evaluated_armature.matrix_world,
+        expected_object,
+        f"{label} armature object transform",
+    )
+    snapshot = []
+    for bone, source_pose in zip(animation.bones, source_poses, strict=True):
+        source_rest = deformation.inverse(bone.inverse_bind_matrix)
+        expected_rest = deformation.multiply(
+            deformation.multiply(_DEFORMATION_BASIS, deformation.transpose(source_rest)),
+            basis_inverse,
+        )
+        target_rest = _matrix_rows(armature.data.bones[bone.name].matrix_local)
+        # The rebase must use Blender's actual edit-bone rest matrix.
+        _assert_components_close(
+            (target_rest[index][3] for index in range(3)),
+            (expected_rest[index][3] for index in range(3)),
+            f"{label} {bone.name} bind head",
+        )
+        deformation.inverse(target_rest)
+        expected_pose = deformation.rebase_target_pose(
+            source_pose, source_rest, target_rest, _DEFORMATION_BASIS
+        )
+        actual_pose = evaluated_armature.pose.bones[bone.name].matrix
+        _assert_matrix_close(actual_pose, expected_pose, f"{label} {bone.name} pose")
+        _assert_matrix_close(
+            evaluated_armature.matrix_world @ actual_pose,
+            deformation.multiply(expected_object, expected_pose),
+            f"{label} {bone.name} world pose",
+        )
+        snapshot.extend(float(value) for row in actual_pose for value in row)
+
+    vertices = deformation.prepare_vertices(asset.model, animation)
+    deformed = deformation.skin_vertices(
+        vertices, deformation.deformation_matrices(animation, source_poses)
+    )
+    world_basis = deformation.transpose(
+        deformation.multiply(expected_object, _DEFORMATION_BASIS)
+    )
+    local_basis = deformation.transpose(_DEFORMATION_BASIS)
+    vertex_offset = 0
+    assert len(meshes) == len(asset.model.records), label
+    for obj, record in zip(meshes, asset.model.records, strict=True):
+        evaluated_obj = obj.evaluated_get(depsgraph)
+        _assert_matrix_close(
+            evaluated_obj.matrix_world,
+            expected_object,
+            f"{label} {record.name} object transform",
+        )
+        modifiers = tuple(
+            modifier for modifier in obj.modifiers if modifier.type == "ARMATURE"
+        )
+        assert len(modifiers) == 1 and modifiers[0].object is armature, label
+        evaluated_mesh = evaluated_obj.to_mesh()
+        try:
+            assert len(evaluated_mesh.vertices) == len(record.positions), label
+            for index, vertex in enumerate(evaluated_mesh.vertices):
+                source_position = deformed[vertex_offset + index]
+                expected_local = deformation.transform_point_row(source_position, local_basis)
+                expected_world = deformation.transform_point_row(source_position, world_basis)
+                actual_local = tuple(vertex.co)
+                actual_world = tuple(evaluated_obj.matrix_world @ vertex.co)
+                _assert_components_close(
+                    actual_local,
+                    expected_local,
+                    f"{label} {record.name} vertex {index} local",
+                )
+                _assert_components_close(
+                    actual_world,
+                    expected_world,
+                    f"{label} {record.name} vertex {index} world",
+                )
+                snapshot.extend(actual_local)
+                snapshot.extend(actual_world)
+        finally:
+            evaluated_obj.to_mesh_clear()
+        vertex_offset += len(record.positions)
+    assert vertex_offset == len(deformed), label
+    return tuple(snapshot)
+
+
+def _sample_action(asset, armature, meshes, action, frames, label: str):
+    clip_index = action["n3.animation.clip_index"]
+    armature.animation_data.action = action
+    samples = {}
+    for frame in frames:
+        sample = _sample_deformation(
+            asset,
+            armature,
+            meshes,
+            clip_index,
+            frame,
+            f"{label} clip {clip_index} frame {frame}",
+        )
+        if frame in samples:
+            _assert_components_close(
+                sample, samples[frame], f"{label} repeated frame {frame}", 1e-6
+            )
+        samples[frame] = sample
+    assert set(samples) == set(range(asset.animation.clips[clip_index].frame_count)), label
+    return samples
+
+
+def _assert_sample_sets_close(actual, expected, label: str) -> None:
+    assert actual.keys() == expected.keys(), label
+    for frame in expected:
+        _assert_components_close(
+            actual[frame], expected[frame], f"{label} frame {frame}", 1e-6
+        )
+
+
+def _assert_palette_binding(asset, armature, meshes) -> None:
+    actual_bones = tuple(bone.name for bone in armature.data.bones)
+    assert actual_bones == tuple(bone.name for bone in asset.animation.bones)
+    names_by_casefold = {name.casefold(): name for name in actual_bones}
+    assert len(names_by_casefold) == len(actual_bones)
+    for obj, record in zip(meshes, asset.model.records, strict=True):
+        assert tuple(group.name for group in obj.vertex_groups) == tuple(
+            names_by_casefold[name.casefold()] for name in record.bone_palette
+        )
+        assert json.loads(obj["n3.skin.palette"]) == list(record.bone_palette)
+
+
+def _assert_ambiguous_skinning_fails() -> None:
+    assert bpy.context.mode == "OBJECT"
+    previous_active = bpy.context.view_layer.objects.active
+    previous_selection = tuple(bpy.context.selected_objects)
+    armature_data = bpy.data.armatures.new("Synthetic Ambiguous Armature")
+    armature = bpy.data.objects.new("Synthetic Ambiguous Armature", armature_data)
+    mesh_data = bpy.data.meshes.new("Synthetic Ambiguous Mesh")
+    mesh = bpy.data.objects.new("Synthetic Ambiguous Mesh", mesh_data)
+    bpy.context.collection.objects.link(armature)
+    bpy.context.collection.objects.link(mesh)
+    try:
+        for selected in previous_selection:
+            selected.select_set(False)
+        armature.select_set(True)
+        bpy.context.view_layer.objects.active = armature
+        bpy.ops.object.mode_set(mode="EDIT")
+        for index, name in enumerate(("B_ROOT", "b_root")):
+            bone = armature_data.edit_bones.new(name)
+            bone.head = (float(index), 0.0, 0.0)
+            bone.tail = (float(index), 1.0, 0.0)
+        bpy.ops.object.mode_set(mode="OBJECT")
+        assert {bone.name for bone in armature_data.bones} == {"B_ROOT", "b_root"}
+        record = SimpleNamespace(bone_palette=("B_ROOT",), skin_influences=())
+        try:
+            _add_skinning(mesh, record, armature)
+        except N3FormatError as error:
+            assert "ambiguous case-insensitive bone names" in str(error), error
+        else:
+            raise AssertionError("Ambiguous armature bones were silently accepted")
+        assert len(mesh.vertex_groups) == 0
+        assert len(mesh.modifiers) == 0
+    finally:
+        if bpy.context.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        bpy.data.objects.remove(mesh, do_unlink=True)
+        bpy.data.objects.remove(armature, do_unlink=True)
+        bpy.data.meshes.remove(mesh_data)
+        bpy.data.armatures.remove(armature_data)
+        for selected in previous_selection:
+            selected.select_set(True)
+        bpy.context.view_layer.objects.active = previous_active
+
+
+def _deformation_smoke(folder: Path):
+    _assert_ambiguous_skinning_fails()
+    resource_data, texture_data = make_deformation_packages()
+    resource_path = folder / "synthetic_deformation_char_res.pak"
+    resource_path.write_bytes(resource_data)
+    (folder / "synthetic_deformation_char_tex.pak").write_bytes(texture_data)
+    try:
+        import_character_package(bpy.context, resource_path, animation_mode="UNSUPPORTED")
+    except ValueError as error:
+        assert "Unsupported animation import mode" in str(error), error
+    else:
+        raise AssertionError("Unsupported animation import mode was silently accepted")
+
+    persistence = []
+    for name in ("Cast1", "Cast2", "Cast3"):
+        asset = load_character_asset(resource_path, candidate_name=name.swapcase())
+        assert asset.candidate.animation_entry.name == "CAST.Ba"
+        assert asset.candidate.animation_linkage == "stripped-numeric-model-stem"
+        if name == "Cast3":
+            assert asset.model.records[0].bone_palette == (
+                "b_side", "B_hand", "b_root", "b_Arm",
+            )
+            bone_names = {bone.name for bone in asset.animation.bones}
+            assert any(
+                palette_name not in bone_names
+                for palette_name in asset.model.records[0].bone_palette
+            )
+        mixed = import_character_package(
+            bpy.context,
+            resource_path,
+            candidate_name=name.swapcase(),
+            animation_mode="ALL",
+        )
+        cold_a = import_character_package(
+            bpy.context,
+            resource_path,
+            candidate_name=name,
+            animation_mode="SELECTED",
+            clip_selection="0",
+        )
+        cold_b = import_character_package(
+            bpy.context,
+            resource_path,
+            candidate_name=name,
+            animation_mode="SELECTED",
+            clip_selection="1",
+        )
+        assert not mixed.warnings and not cold_a.warnings and not cold_b.warnings, name
+        assert tuple(action["n3.animation.clip_index"] for action in mixed.actions) == (0, 1, 2)
+        assert tuple(action["n3.animation.clip_index"] for action in cold_a.actions) == (0,)
+        assert tuple(action["n3.animation.clip_index"] for action in cold_b.actions) == (1,)
+        _assert_palette_binding(asset, mixed.armature, mixed.meshes)
+
+        def sample(result, action_index, frames, phase):
+            return _sample_action(
+                asset,
+                result.armature,
+                result.meshes,
+                result.actions[action_index],
+                frames,
+                f"{name} {phase}",
+            )
+
+        a = sample(cold_a, 0, _FORWARD_FRAMES, "cold A")
+        b = sample(cold_b, 0, _REVERSE_FRAMES, "cold B")
+        a_first = sample(mixed, 0, _REVERSE_FRAMES, "A")
+        b_after_a = sample(mixed, 1, _FORWARD_FRAMES, "A->B")
+        a_after_b = sample(mixed, 0, _FORWARD_FRAMES, "A->B->A")
+        c = sample(mixed, 2, _REVERSE_FRAMES, "C")
+        a_after_c = sample(mixed, 0, _REVERSE_FRAMES, "A->C->A")
+        _assert_sample_sets_close(a_first, a, f"{name} cold A versus A")
+        _assert_sample_sets_close(b_after_a, b, f"{name} cold B versus A->B")
+        _assert_sample_sets_close(a_after_b, a, f"{name} cold A versus A->B->A")
+        _assert_sample_sets_close(a_after_c, a, f"{name} cold A versus A->C->A")
+        assert max(
+            abs(left - right) for left, right in zip(a[2], b[2], strict=True)
+        ) > 1e-3, name
+        assert max(
+            abs(left - right) for left, right in zip(a[2], c[2], strict=True)
+        ) > 1e-3, name
+        persistence.append(
+            (
+                asset,
+                mixed.armature.name,
+                tuple(obj.name for obj in mixed.meshes),
+                tuple(action.name for action in mixed.actions),
+                a,
+                b,
+            )
+        )
+
+    assert len({item[0].animation.source_sha256 for item in persistence}) == 1
+    assert len({item[0].model.source_sha256 for item in persistence}) == 3
+    print("Synthetic deformation Action switching and repeat-order checks passed")
+    return persistence
+
+
+def _check_deformation_persistence(persistence) -> None:
+    for asset, armature_name, mesh_names, action_names, cold_a, cold_b in persistence:
+        armature = bpy.data.objects[armature_name]
+        meshes = tuple(bpy.data.objects[name] for name in mesh_names)
+        actions = tuple(bpy.data.actions[name] for name in action_names)
+        assert armature.animation_data.action.name == action_names[0], armature_name
+        assert all(action.use_fake_user for action in actions), action_names
+        _assert_palette_binding(asset, armature, meshes)
+        a = _sample_action(
+            asset, armature, meshes, actions[0], _FORWARD_FRAMES,
+            f"{armature_name} reopened A",
+        )
+        b = _sample_action(
+            asset, armature, meshes, actions[1], _REVERSE_FRAMES,
+            f"{armature_name} reopened A->B",
+        )
+        again = _sample_action(
+            asset, armature, meshes, actions[0], _REVERSE_FRAMES,
+            f"{armature_name} reopened A->B->A",
+        )
+        _assert_sample_sets_close(a, cold_a, f"{armature_name} reopened A")
+        _assert_sample_sets_close(b, cold_b, f"{armature_name} reopened B")
+        _assert_sample_sets_close(again, cold_a, f"{armature_name} reopened A->B->A")
+
+    print("Synthetic deformation save/reopen checks passed")
 
 
 def main() -> None:
@@ -985,42 +1338,11 @@ def main() -> None:
             character_resource_path,
             candidate_name="Hero",
         )
-        for blender_frame in (1, 8):
-            bpy.context.scene.frame_set(blender_frame)
-            expected_globals = _global_source_matrices(
-                character_asset,
-                0,
-                blender_frame - 1,
+        for source_frame in (0, 7):
+            _sample_deformation(
+                character_asset, character_result.armature, character_result.meshes,
+                0, source_frame, f"Hero clip 0 frame {source_frame}",
             )
-            assert max(
-                abs(
-                    (
-                        character_result.armature.pose.bones[
-                            bone.name
-                        ].matrix
-                        @ character_result.armature.data.bones[
-                            bone.name
-                        ].matrix_local.inverted()
-                    )[row][column]
-                    - (
-                        _source_matrix_to_blender(
-                            expected_global,
-                            0.01,
-                        )
-                        @ _source_matrix_to_blender(
-                            bone.rest_matrix,
-                            0.01,
-                        ).inverted()
-                    )[row][column]
-                )
-                for bone, expected_global in zip(
-                    character_asset.animation.bones,
-                    expected_globals,
-                    strict=True,
-                )
-                for row in range(4)
-                for column in range(4)
-            ) < 1e-5
         bpy.context.scene.frame_set(1)
         first_pose = character_result.armature.pose.bones[
             "B_ROOT"
@@ -1036,6 +1358,8 @@ def main() -> None:
             for column in range(4)
         )
         bpy.context.scene.frame_set(1)
+
+        deformation_persistence = _deformation_smoke(folder)
 
         register()
         try:
@@ -1138,8 +1462,10 @@ def main() -> None:
         assert static_image.source == "FILE"
         assert static_image.packed_file is not None
         saved_path = folder / "blender_smoke.blend"
-        bpy.ops.wm.save_as_mainfile(filepath=str(saved_path))
-        bpy.ops.wm.open_mainfile(filepath=str(saved_path))
+        assert bpy.ops.wm.save_as_mainfile(filepath=str(saved_path)) == {"FINISHED"}
+        (folder / "synthetic_deformation_char_res.pak").unlink()
+        (folder / "synthetic_deformation_char_tex.pak").unlink()
+        assert bpy.ops.wm.open_mainfile(filepath=str(saved_path)) == {"FINISHED"}
         persisted_image = bpy.data.images["Crate_crate"]
         assert persisted_image.source == "FILE"
         assert persisted_image.packed_file is not None
@@ -1228,6 +1554,7 @@ def main() -> None:
         assert persisted_camera_direction.dot(
             expected_camera_direction
         ) > (1.0 - 1e-6)
+        _check_deformation_persistence(deformation_persistence)
     print("N3 Blender smoke test passed")
 
 

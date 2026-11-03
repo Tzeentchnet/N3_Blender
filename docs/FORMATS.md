@@ -344,10 +344,13 @@ Two independent runs returned `match`, no changes, and identical 103-byte
 JSON with SHA-256
 `3b0a36d794e247105482c80952a14a90626630af5b6d6ad23b338f1d2999c02b`.
 The original comparison used recomp HEAD
-`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`; the closeout recheck uses
-`74897d56dfc9ed853a752a4ffd853040d63526a4`. Both checkouts contain
-uncommitted integration changes, so these identify base commits, not clean
-release inputs. The report tool and snapshot are source-checkout files and
+`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`; an earlier closeout used
+`74897d56dfc9ed853a752a4ffd853040d63526a4`. This integration lane began from
+clean base revisions add-on `fd27105854501f2edd701c71f01a9578b78a53bd` and
+recomp `bc062b2b7b148ae5f53cf14bfc69464f1ada2d37`; current changes were
+validated on top and are not included in those hashes. They are not release
+pins.
+The report tool and snapshot are source-checkout files and
 are not shipped in the extension ZIP. See [the release procedure](RELEASE.md)
 for the byte-comparison command and remaining gates.
 This character and attachment inventory is not a complete release, writer,
@@ -696,6 +699,20 @@ statically connects character-table fields to BA/AS/INFO loaders and, on one
 actor path, uses the installed row for INFO, BA and AS. This is conditional
 wiring, not a runtime-resolved member or clip identity.
 
+**Observed, pure-Python codecs:** `n3_blender.signals` provides the big-endian
+`n3.as.101-ordered-contiguous-v1` and
+`n3.info.100-fixed-rows-opaque-suffix-v1` read profiles without `bpy`. AS
+groups retain ordered contiguous record offsets, record kind, time-like and
+bounded words, opaque parameter words/tails, source offsets and hashes;
+empty groups and the `0x10000` sentinel remain distinct. INFO preserves
+86-byte rows and an opaque suffix. Header/footer/unknown ranges and the
+original source bytes are retained in memory, not serialized to a new asset.
+Limits include 16 MiB per source, 2,048 AS groups or INFO rows, 65,535 AS
+records, and 262,144 parameter words. Synthetic malformed, bounds,
+allocation-budget, and preservation tests exercise these profiles. The
+filtered/known-kind labels describe bounded loader/schema observations,
+not dispatch, parameter interpretation, linkage, or a writer.
+
 **Candidate, not runtime linkage:** same-family name matching and equal
 counts produce 640 occurrences for 86 candidate BA/AS/INFO triples. Their
 same-index AS records number 18,618: 18,528 below the candidate BA frame
@@ -706,6 +723,66 @@ reproduced as 8,531 bytes, SHA-256
 `bc6d91dab16063a1a826ad001a318c2019377077750f4d5d1935bc97782590a7`.
 The recomp's `docs/NATIVE-CODE.md` records the tail extents, source
 fingerprints, static call sites, and reproduction command.
+
+**Observed, later bounded signal probes:** Original and 30-target
+actor-scoped routes each posted zero input pairs because the process did not
+own the foreground. Each saw one resolver/codec-matched BA load, but zero AS
+or INFO loads, typed selections, dispatches, independent effects, structural
+chains and recorded losses. The matched decompressed archive content has
+SHA-256 `998476909ae77902c582f5f7001aaccaa355a2dcaf08f42ee51dbc70c5cb465b`,
+generation 1, slot 0, member 205, and BA SHA-256
+`5133b115846a1395f6e26a6f3a78c24ac43f490048fbc325074f86ad04f6763f`;
+that identifies the observed resource, not an actor or a linked clip.
+The later signal inventory scanned 523 archives, parsed 521 and rejected
+two; it parsed 85 AS and 85 INFO payloads, with 157 payloads repeated across
+distinct archives and five repeated archive-content identities. This scope
+is not identical to the earlier 522-package scan and cannot prove uniqueness.
+
+| Route | Capture SHA-256 | Route SHA-256 | Sanitized report SHA-256 |
+| --- | --- | --- | --- |
+| Original | `929467ce173dc5fd65400e33d1693879e3fd2e5aefa056323375726a00b445a1` | `b7f022b1c11971e07a6bcb59f9c0ec3005fd44d50b874c535bdf1d682af3d9be` | `e52406dddb7898de3ce4a9ba11c7dbdb0dd2677f85c91c71b1ccb234ea9d19ed` |
+| 30 target | `f343a64a0ccbb84ec79188fc028315231691ffa19ae0d7c0ff3f605a91c65cce` | `9063aa6ced3cee890c3c2c66a5ec49df02986a00579f89761725308a6c38340b` | `2239e6e89f4eb0754ee5f396e3f254c156265daf69d098a14581f56d2fdfb09b` |
+
+These old v4 routes omit capture-time binary provenance. Both readers accept
+them as `unverified_historical_v4_route`; historical v3 routes are
+`unverified_legacy_route`. Both validate provenance when present on v4; the
+recomp compares its hashes with inspected binaries, while the add-on reports
+recorded-only provenance without host paths. Neither establishes which binaries
+were actually loaded. Signal/quaternion losses and actor-generation mismatches
+gate correlation eligibility in both readers. Prior report binary hashes were
+caller supplied; sibling route/capture paths are not a cryptographic pairing.
+Zero events in these uncontrolled routes do not prove the absence of signals.
+The next controlled experiment needs owned foreground, two independently
+identified characters, resolver-matched BA/AS/INFO, typed selection, selected
+clip, dispatch and an independently observed effect, with a no-action control
+and separately calibrated simulation time and actor lifetime.
+
+An opt-in route can be started from the recomp checkout with a new run ID and
+a verified diagnostic executable beneath that checkout's ignored `private`
+directory:
+
+```powershell
+pwsh -NoProfile -File tools\animation_trace_run.ps1 -RunId unique-signal-30 `
+  -Seconds 120 -FrameRate 30 -Scope actor -Clip all -ActivateWindow `
+  -SignalProbe -AudioBackend dummy -Executable '<private-diagnostic-executable>'
+```
+
+From the add-on checkout, reduce the corresponding ignored trace and route
+against the owned corpus. The trace must be in the route's `user` child;
+choose a new relative report path beneath the add-on checkout, outside the
+extraction and `out/game/`:
+
+```powershell
+New-Item -ItemType Directory -Path dist -Force | Out-Null
+python -B tools\signal_runtime_analysis.py --capture '<ignored-v3-trace>' `
+  --route '<ignored-v4-route>' --archive-root '<owned-packed-resource-root>' `
+  --output 'dist\signal-aggregate-unique.json'
+```
+
+These are future experiment commands, not evidence that a fresh capture meets
+the live actor, ABI, identity or effect gate. Record loss counters, input
+ownership and capture-time binary provenance before interpreting any zero event
+count. The output must not already exist and must remain local.
 
 There is not yet evidence for a runtime-bound per-clip signal record:
 
@@ -725,7 +802,7 @@ timeline markers. The next format work must:
 
 - establish track-mode-2 interpolation, source timing, loop behavior, and
   root-motion conventions from structural or runtime evidence;
-- locate and decode the per-animation signal payload, then prove its
+- extend the bounded signal profiles only with evidence, then prove their
   character/member/clip linkage before creating markers: capture the
   winning BA/AS/INFO members, selected actor row, dispatch and an independent
   effect observation for at least two identified characters;
@@ -783,6 +860,15 @@ table rows, character/loadout contexts, asset/runtime instances, and sockets.
 The inventory creates the structural identities supported by its parsers;
 it does not invent table rows, instances, sockets, or bindings. Names shared
 between a palette and bone do not create an edge between them.
+
+The separate `n3.attachment-occurrence-inventory` version 2 records selected
+character/weapon pairs, descriptor, model, animation, indexed bone/palette,
+effect and dependency occurrences with deterministic redacted locators. It
+retains duplicates and ambiguity rather than treating equal names or content
+hashes as a unique runtime occurrence. Its `complete` flag covers selected
+paired-archive discovery and classification only; unpaired and other archives,
+initialization tables and global absence are not implied. The binding report
+adds explicitly scoped initialization-table and item candidates separately.
 
 Nodes, typed edges, source locations and binding evidence use the labels
 **observed**, **inferred**, **preview-only**, and **unknown**. A descriptor's
@@ -843,6 +929,42 @@ The resource and texture archive SHA-256 values were respectively
 `876ad3f23d96956398543e0ff0acbd78035151ca4b3c67a2071a5865fc39b4f2` and
 `b140b5dce3df974537c43de4c766e034683bcf10047f7f887917090243d6ffb9`.
 These counts do not infer a character, socket, transform, or effect location.
+
+### Detached occurrence preview (read-only)
+
+`n3_blender.attachment_preview` accepts a separately selected resource/texture
+pair and an explicit descriptor occurrence copied from the graph inventory.
+The selection JSON contains the pair's `resource_archive` and
+`texture_archive` locator objects and one `members` descriptor object as
+`descriptor`. Archive path hashes, archive occurrence numbers, and archive
+hashes must match the independently supplied pair labels; the descriptor's
+member-table index, path hash, size, and content hash must all match the
+reparsed package. Logical archive paths and occurrence numbers are
+caller-supplied inventory labels, not fields encoded in a PAK.
+
+Preflight rebuilds the graph before creating Blender data. It requires one
+resolved, nonempty marker-1 model and equal model-record/material-pass counts.
+Each `.dds`/`.bmp` reference is resolved separately by its source offset and
+pass/slot occurrence, with the inferred `.36t` suffix and complete member
+identity. Same-stem names in different directories are never substituted.
+Unsafe or unsupported references and texture parse failures block the preview;
+missing or ambiguous textures permit only an explicitly requested, entirely
+untextured diagnostic. Texture references in opaque pass tails remain
+metadata-only and are not assigned a material slot; embedded model-material
+texture references are retained but never used as a fallback.
+
+`import_scene.n3_detached_attachment` creates a separate asset collection and
+an unparented collection-instance object. It never uses a bone name for
+placement, parenting, constraints, or weights. A failed scene construction
+removes only newly created Blender data. The collection and instance retain
+JSON provenance in `n3.attachment.metadata`, including archive/member
+identities and hashes, decompressed member offsets, reference/pass offsets,
+dependency alternatives, profiles, diagnostics, and preview assumptions.
+Source record transforms, `(x, -z, y)` conversion, scale, material roles,
+and record-order pass assignment are preview hypotheses; the socket,
+attachment-local transform, and character relationship are explicitly
+unknown. Synthetic Action-switching and save/reopen checks do not establish
+runtime binding, visual correctness, or a writer.
 
 ## Package container
 
@@ -1384,7 +1506,8 @@ duplicated here while no exporter exists.
 - Meanings of character `.ba` fixed-field padding, unassigned bind-metadata
   floats, mode `2`, original clip names, source frame rate, duplicate-frame
   key semantics, trailing payload profiles, and interpolation details beyond
-  the preview; storage and clip linkage of AniTool signal records.
+  the preview; signal parameter semantics, time base, dispatch and exact
+  character/member/clip linkage despite the bounded AS/INFO readers.
 - Package compression/writer determinism and the alternate
   `portrait_cache.pak` profile.
 - Runtime meanings of parsed `.BSMAP` section-2/3 vertex values and

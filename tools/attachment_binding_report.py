@@ -36,12 +36,17 @@ from n3_blender.attachment_graph import (  # noqa: E402
     GraphNode,
     MemberIdentity,
     SourceLocation,
+    _member_kind,
+    archive_locator,
     build_attachment_graph,
     fingerprint_text,
+    member_locator,
     resolve_member_dependency,
 )
 from n3_blender.corpus_report import (  # noqa: E402
+    _build_attachment_inventory,
     _empty_report,
+    _is_link,
     _read_package,
     _root_has_link,
     _scan,
@@ -50,7 +55,7 @@ from n3_blender.package import PackageEntry, PackageFile  # noqa: E402
 from tools.deformation_matrix import IDENTITY, OracleError, inverse, multiply  # noqa: E402
 
 SCHEMA = "n3.attachment-binding-research"
-VERSION = 1
+VERSION = 2
 CONTROLLED_SCHEMA = "n3.attachment-observation"
 CONTROL_SCHEMA = "n3.attachment-control-observation"
 ANIMATION_SCHEMA = "n3.runtime-animation-trace"
@@ -78,6 +83,17 @@ _MEMBER_FIELDS = (
     "member_index",
     "member_sha256",
 )
+_TABLE_SPECS = {
+    "item": (
+        "ITEMTABLE.SOX",
+        (("ItemSkin", 1), ("Hero", 3), ("ItemType", 3)),
+    ),
+    "character": (
+        "CHARDATA.SOX",
+        (("name", 1), ("skin name", 1), ("ani name", 1)),
+    ),
+    "hero": ("HEROTABLE.SOX", (("UnitName", 1),)),
+}
 
 # The v2 animation probe counts a matrix span; it does not read the matrix.
 _ANIMATION_MISSING = (
@@ -218,17 +234,6 @@ def _member(
     )
 
 
-def member_locator(member: MemberIdentity) -> dict[str, object]:
-    """Expose the graph's occurrence identity, never an archive/member name."""
-    return {
-        "archive_sha256": member.archive.source_sha256,
-        "archive_path_sha256": fingerprint_text(member.archive.relative_path),
-        "archive_occurrence": member.archive.occurrence,
-        "member_index": member.index,
-        "member_sha256": member.source_sha256,
-    }
-
-
 def _canonical(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
@@ -250,6 +255,8 @@ def _dependency_data(
                 "state": child.state.value,
                 "label": child.label.value,
                 "reference_sha256": child.reference_sha256,
+                "target_archive": archive_locator(child.target_archive),
+                "scope": "selected-target-archive-only",
                 "alternatives": _sorted(
                     [member_locator(target.source) for target in child.alternatives]
                 ),
@@ -267,6 +274,7 @@ def _dependency_data(
         "state": dependency.state.value,
         "label": dependency.label.value,
         "basis": "name-match",
+        "scope": "selected-weapon-resource-archive-only",
         "reference_sha256": dependency.reference_sha256,
         "alternatives": _sorted(alternatives),
     }
@@ -284,11 +292,194 @@ def _reference_basename(value: str) -> str | None:
     return parts[-1].casefold()
 
 
+def _initialization_inventory(
+    root: Path, paths: list[Path]
+) -> tuple[dict[str, Any], dict[str, SoxTable], dict[str, MemberIdentity]]:
+    archives = []
+    loaded: list[dict[str, Any]] = []
+    all_alternatives: dict[str, list[dict[str, Any]]] = {
+        key: [] for key in _TABLE_SPECS
+    }
+    for path in paths:
+        relative = path.relative_to(root).as_posix()
+        record: dict[str, Any] = {
+            "archive_path_sha256": fingerprint_text(relative),
+            "archive": None,
+            "state": "not-attempted",
+            "members": [],
+            "table_lookups": {key: "not-attempted" for key in _TABLE_SPECS},
+        }
+        try:
+            package = _read_package(root, path)
+            archive = ArchiveIdentity(relative, package.source_sha256)
+        except OSError:
+            record["state"] = "unavailable"
+            archives.append(record)
+            continue
+        except ValueError:
+            record["state"] = "unsupported"
+            archives.append(record)
+            continue
+        except Exception:  # noqa: BLE001
+            record["state"] = "unclassified"
+            archives.append(record)
+            continue
+        record["archive"] = archive_locator(archive)
+        record["state"] = "loaded"
+        by_index: dict[int, tuple[MemberIdentity | None, dict[str, Any]]] = {}
+        for entry in package.entries:
+            locator = {
+                **archive_locator(archive),
+                "member_index": entry.index,
+                "member_sha256": package.member_sha256(entry),
+            }
+            try:
+                member = _member(package, archive, entry)
+            except ValueError:
+                member = None
+            member_record = {
+                "member": locator,
+                "member_path_sha256": fingerprint_text(entry.name.replace("\\", "/")),
+                "size": entry.size,
+                "kind": _member_kind(entry.name).value,
+                "identity_state": "safe" if member is not None else "unsafe",
+                "parse_state": "not-parsed",
+                "selected_roles": [],
+            }
+            by_index[entry.index] = (member, member_record)
+            record["members"].append(member_record)
+
+        roles: dict[
+            str,
+            tuple[
+                str,
+                list[tuple[MemberIdentity | None, SoxTable | None, str, str]],
+            ],
+        ] = {}
+        for key, (name, columns) in _TABLE_SPECS.items():
+            try:
+                lookup = package.lookup(name)
+            except ValueError:
+                record["table_lookups"][key] = "error"
+                roles[key] = ("error", [])
+                continue
+            except Exception:  # noqa: BLE001
+                record["table_lookups"][key] = "unclassified"
+                roles[key] = ("unclassified", [])
+                continue
+            record["table_lookups"][key] = lookup.status
+            candidates = []
+            for entry in lookup.candidates:
+                member, member_record = by_index[entry.index]
+                member_record["selected_roles"].append(key)
+                parsed: SoxTable | None = None
+                parse_state = "unsupported" if member is None else "parsed"
+                profile_state = "unavailable"
+                if member is not None:
+                    try:
+                        parsed = parse_sox(package.member_bytes(entry))
+                    except ResearchError:
+                        parse_state = "unsupported"
+                    except Exception:  # noqa: BLE001
+                        parse_state = "unclassified"
+                if parsed is not None:
+                    try:
+                        for column_name, kind in columns:
+                            parsed.column(column_name, kind)
+                        profile_state = "supported"
+                    except ResearchError:
+                        profile_state = "unsupported"
+                    except Exception:  # noqa: BLE001
+                        profile_state = "unclassified"
+                member_record["parse_state"] = parse_state
+                alternative = {
+                    "member": member_record["member"],
+                    "parse_state": parse_state,
+                    "role_profile_state": profile_state,
+                    "rows": len(parsed.rows) if parsed is not None else None,
+                    "row_ordinals": (
+                        list(range(len(parsed.rows))) if parsed is not None else []
+                    ),
+                }
+                all_alternatives[key].append(alternative)
+                candidates.append((member, parsed, parse_state, profile_state))
+            roles[key] = (lookup.status, candidates)
+        record["members"] = _sorted(record["members"])
+        archives.append(record)
+        loaded.append({"record": record, "roles": roles})
+
+    if not paths:
+        archive_state = "missing"
+    elif len(paths) > 1:
+        archive_state = "ambiguous"
+    elif not loaded:
+        archive_state = archives[0]["state"]
+    else:
+        archive_state = "resolved"
+
+    selected_tables: dict[str, dict[str, Any]] = {}
+    tables: dict[str, SoxTable] = {}
+    members: dict[str, MemberIdentity] = {}
+    for key in _TABLE_SPECS:
+        state = lookup_state = "not-attempted"
+        if archive_state == "resolved":
+            lookup_state, candidates = loaded[0]["roles"][key]
+            state = lookup_state
+            if lookup_state == "resolved":
+                member, parsed, parse_state, profile_state = candidates[0]
+                if (
+                    member is not None
+                    and parsed is not None
+                    and profile_state == "supported"
+                ):
+                    tables[key], members[key] = parsed, member
+                elif "unclassified" in (parse_state, profile_state):
+                    state = "unclassified"
+                else:
+                    state = "unsupported"
+        selected_tables[key] = {
+            "state": state,
+            "lookup_state": lookup_state,
+            "member": member_locator(members[key]) if key in members else None,
+            "rows": len(tables[key].rows) if key in tables else None,
+            "alternatives": _sorted(all_alternatives[key]),
+        }
+    return (
+        {
+            "scope": {
+                "archives": "root-initialization-name-candidates-only",
+                "selected_tables": "item-character-hero-table-names-only",
+                "other_members": "classified-not-parsed",
+                "global_absence_established": False,
+            },
+            "archive_selection": {
+                "state": archive_state,
+                "alternatives": _sorted(
+                    [
+                        {
+                            "archive_path_sha256": record["archive_path_sha256"],
+                            "archive": record["archive"],
+                            "state": record["state"],
+                        }
+                        for record in archives
+                    ]
+                ),
+            },
+            "archives": _sorted(archives),
+            "selected_tables": selected_tables,
+        },
+        tables,
+        members,
+    )
+
+
 def _character_candidates(
     root: Path,
     pairs: list[tuple[Path, Path]],
     character: SoxTable,
     hero: SoxTable,
+    *,
+    expected_resources: set[tuple[str, str]] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     character_name = character.column("name", 1)
     skin_name = character.column("skin name", 1)
@@ -311,6 +502,10 @@ def _character_candidates(
                 "character_rows": matches,
                 "link_label": "inferred",
                 "link_basis": "name-match",
+                "character_search_scope": "selected-character-table-only",
+                "character_search_state": (
+                    "name-candidates" if matches else "unresolved-in-selected-table"
+                ),
             }
         )
         for index in matches:
@@ -333,6 +528,13 @@ def _character_candidates(
             archive = ArchiveIdentity(
                 resource.relative_to(root).as_posix(), package.source_sha256
             )
+            archive_key = (
+                fingerprint_text(archive.relative_path),
+                archive.source_sha256,
+            )
+            if expected_resources is not None and archive_key not in expected_resources:
+                failures += 1
+                continue
             for record in rows.values():
                 descriptors: list[dict[str, Any]] = []
                 animations: list[dict[str, Any]] = []
@@ -397,6 +599,12 @@ def _character_candidates(
                 {
                     "character_row": index,
                     "package_alternatives": _sorted(rows[index]["packages"]),
+                    "package_search_scope": "discovered-character-pairs-only",
+                    "package_search_state": (
+                        "name-candidates"
+                        if rows[index]["packages"]
+                        else "unresolved-in-selected-pairs"
+                    ),
                 }
                 for index in hero_row["character_rows"]
             ],
@@ -406,7 +614,11 @@ def _character_candidates(
 
 
 def build_corpus_report(root: str | Path) -> dict[str, Any]:
-    """Join table rows to graph occurrences without claiming equip semantics."""
+    """Join selected table rows to occurrences without claiming equip semantics.
+
+    Missing, ambiguous, unsupported, or failed selections yield a scoped partial
+    report instead of turning an unattempted lookup into an absence claim.
+    """
     root_path = Path(os.path.abspath(root))
     if _root_has_link(root_path) or not stat.S_ISDIR(root_path.lstat().st_mode):
         raise ResearchError("invalid corpus root")
@@ -418,192 +630,305 @@ def build_corpus_report(root: str | Path) -> dict[str, Any]:
         for pair in attachment_pairs
         if pair[0].name.casefold() == "res_weapons.pak"
     ]
-    init_matches = [
-        path
-        for path in root_path.iterdir()
-        if path.name.casefold() == "res_init.pak" and path.is_file()
-    ]
-    if len(weapon_pairs) != 1 or len(init_matches) != 1:
-        raise ResearchError("selected archives are missing or ambiguous")
-    init = _read_package(root_path, init_matches[0])
-    weapon_resource = _read_package(root_path, weapon_pairs[0][0])
-    weapon_texture = _read_package(root_path, weapon_pairs[0][1])
-    graph = build_attachment_graph(
-        weapon_resource,
-        weapon_texture,
-        resource_path=weapon_pairs[0][0].relative_to(root_path).as_posix(),
-        texture_path=weapon_pairs[0][1].relative_to(root_path).as_posix(),
-    )
-    resource_archive = next(
-        node.identity
-        for node in graph.nodes
-        if isinstance(node.identity, ArchiveIdentity)
-        and node.identity.relative_path
-        == weapon_pairs[0][0].relative_to(root_path).as_posix()
-    )
-    init_archive = ArchiveIdentity(
-        init_matches[0].relative_to(root_path).as_posix(), init.source_sha256
-    )
-    tables: dict[str, SoxTable] = {}
-    members: dict[str, MemberIdentity] = {}
-    nodes = list(graph.nodes) + [GraphNode(init_archive, EvidenceLabel.OBSERVED)]
-    edges = list(graph.edges)
-    for key, name in (
-        ("item", "ITEMTABLE.SOX"),
-        ("character", "CHARDATA.SOX"),
-        ("hero", "HEROTABLE.SOX"),
-    ):
-        lookup = init.lookup(name)
-        if lookup.status != "resolved":
-            raise ResearchError("table member is missing or ambiguous")
-        entry = lookup.candidates[0]
-        member = _member(init, init_archive, entry)
-        table = parse_sox(init.member_bytes(entry))
-        members[key], tables[key] = member, table
-        nodes.append(GraphNode(member, EvidenceLabel.OBSERVED))
-        edges.append(
-            GraphEdge(
-                EdgeKind.ARCHIVE_MEMBER, init_archive, member, EvidenceLabel.OBSERVED
+    init_matches = []
+    try:
+        for path in root_path.iterdir():
+            if path.name.casefold() != "res_init.pak":
+                continue
+            try:
+                info = path.lstat()
+                if stat.S_ISREG(info.st_mode) and not _is_link(info):
+                    init_matches.append(path)
+            except OSError:
+                discovery["scan_errors"] += 1
+    except OSError:
+        discovery["scan_errors"] += 1
+    init_inventory, tables, members = _initialization_inventory(root_path, init_matches)
+
+    graph: AttachmentGraph | None = None
+    weapon_resource: PackageFile | None = None
+    resource_archive: ArchiveIdentity | None = None
+    loaded_pairs: dict[
+        tuple[Path, Path], tuple[PackageFile, PackageFile, AttachmentGraph]
+    ] = {}
+    if not weapon_pairs:
+        weapon_state = "missing-in-selected-paired-archives"
+    elif len(weapon_pairs) > 1:
+        weapon_state = "ambiguous"
+    else:
+        try:
+            resource_path, texture_path = weapon_pairs[0]
+            weapon_resource = _read_package(root_path, resource_path)
+            weapon_texture = _read_package(root_path, texture_path)
+            resource_relative = resource_path.relative_to(root_path).as_posix()
+            texture_relative = texture_path.relative_to(root_path).as_posix()
+            resource_archive = ArchiveIdentity(
+                resource_relative, weapon_resource.source_sha256
             )
-        )
-        for index in range(len(table.rows)):
-            entity = EntityIdentity(EntityKind.TABLE_ROW, member, (index,))
-            nodes.append(GraphNode(entity, EvidenceLabel.OBSERVED))
+            graph = build_attachment_graph(
+                weapon_resource,
+                weapon_texture,
+                resource_path=resource_relative,
+                texture_path=texture_relative,
+            )
+            loaded_pairs[weapon_pairs[0]] = (weapon_resource, weapon_texture, graph)
+            weapon_state = "resolved"
+        except OSError:
+            weapon_state = "unavailable"
+        except ValueError:
+            weapon_state = "unsupported"
+        except Exception:  # noqa: BLE001
+            weapon_state = "unclassified"
+    inventory = _build_attachment_inventory(
+        root_path,
+        discovery,
+        character_pairs,
+        attachment_pairs,
+        loaded_pairs=loaded_pairs,
+    )
+    weapon_alternatives = [
+        {
+            "resource_archive": pair["resource_archive"],
+            "texture_archive": pair["texture_archive"],
+            "state": "inventoried",
+        }
+        for pair in inventory["pairs"]
+        if pair["category"] == "weapon"
+    ]
+    weapon_alternatives.extend(
+        {
+            "resource_path_sha256": failure["resource_path_sha256"],
+            "texture_path_sha256": failure["texture_path_sha256"],
+            "resource_archive": failure["resource_archive"],
+            "texture_archive": failure["texture_archive"],
+            "state": failure["state"],
+        }
+        for failure in inventory["pair_failures"]
+        if failure["category"] == "weapon"
+    )
+
+    nodes = list(graph.nodes) if graph is not None else []
+    edges = list(graph.edges) if graph is not None else []
+    if graph is not None and members:
+        init_archive = next(iter(members.values())).archive
+        nodes.append(GraphNode(init_archive, EvidenceLabel.OBSERVED))
+        for key, member in members.items():
+            nodes.append(GraphNode(member, EvidenceLabel.OBSERVED))
             edges.append(
                 GraphEdge(
-                    EdgeKind.MEMBER_ENTITY, member, entity, EvidenceLabel.OBSERVED
+                    EdgeKind.ARCHIVE_MEMBER,
+                    init_archive,
+                    member,
+                    EvidenceLabel.OBSERVED,
                 )
             )
+            for index in range(len(tables[key].rows)):
+                entity = EntityIdentity(EntityKind.TABLE_ROW, member, (index,))
+                nodes.append(GraphNode(entity, EvidenceLabel.OBSERVED))
+                edges.append(
+                    GraphEdge(
+                        EdgeKind.MEMBER_ENTITY,
+                        member,
+                        entity,
+                        EvidenceLabel.OBSERVED,
+                    )
+                )
 
-    item = tables["item"]
-    skin_index = item.column("ItemSkin", 1)
-    hero_index = item.column("Hero", 3)
-    type_index = item.column("ItemType", 3)
+    item = tables.get("item")
     item_dependencies: list[Dependency] = []
-    for index, row in enumerate(item.rows):
-        reference = _text(row.values[skin_index])
-        if reference is None:
-            continue
-        offset, length = row.spans[skin_index]
-        item_dependencies.append(
-            resolve_member_dependency(
-                EntityIdentity(EntityKind.TABLE_ROW, members["item"], (index,)),
-                reference,
-                EntityKind.DESCRIPTOR,
-                weapon_resource,
-                resource_archive,
-                SourceLocation(
-                    members["item"],
-                    indices=(index, skin_index),
-                    offset=offset,
-                    length=length,
-                ),
-                replacement_suffix=".skin",
-            )
+    if item is not None:
+        skin_index = item.column("ItemSkin", 1)
+        hero_index = item.column("Hero", 3)
+        type_index = item.column("ItemType", 3)
+        if graph is not None and weapon_resource is not None and resource_archive:
+            for index, row in enumerate(item.rows):
+                reference = _text(row.values[skin_index])
+                if reference is None:
+                    continue
+                offset, length = row.spans[skin_index]
+                item_dependencies.append(
+                    resolve_member_dependency(
+                        EntityIdentity(EntityKind.TABLE_ROW, members["item"], (index,)),
+                        reference,
+                        EntityKind.DESCRIPTOR,
+                        weapon_resource,
+                        resource_archive,
+                        SourceLocation(
+                            members["item"],
+                            indices=(index, skin_index),
+                            offset=offset,
+                            length=length,
+                        ),
+                        replacement_suffix=".skin",
+                    )
+                )
+    if graph is not None:
+        extended = AttachmentGraph(
+            tuple(nodes),
+            tuple(edges),
+            graph.dependencies + tuple(item_dependencies),
+            graph.issues,
+            graph.bindings,
+            graph.symbol_groups,
         )
-    extended = AttachmentGraph(
-        tuple(nodes),
-        tuple(edges),
-        graph.dependencies + tuple(item_dependencies),
-        graph.issues,
-        graph.bindings,
-    )
+    else:
+        extended = None
     nested: dict[EntityIdentity, list[Dependency]] = defaultdict(list)
-    for dependency in graph.dependencies:
-        nested[dependency.source].append(dependency)
-    rejected = {issue.entity for issue in graph.issues}
+    if graph is not None:
+        for dependency in graph.dependencies:
+            nested[dependency.source].append(dependency)
+    rejected = {issue.entity for issue in graph.issues} if graph is not None else set()
     by_row = {
         dependency.source.indices[0]: dependency for dependency in item_dependencies
     }
     candidates = []
-    for index, row in enumerate(item.rows):
-        dependency = by_row.get(index)
-        selection = (
-            _dependency_data(dependency, nested, rejected)
-            if dependency
-            else {
-                "state": "unsupported",
-                "label": "unknown",
-                "basis": "name-match",
-                "reference_sha256": None,
-                "alternatives": [],
+    if item is not None:
+        for index, row in enumerate(item.rows):
+            dependency = by_row.get(index)
+            reference = _text(row.values[skin_index])
+            selection = (
+                _dependency_data(dependency, nested, rejected)
+                if dependency
+                else {
+                    "state": "unsupported" if reference is None else "not-attempted",
+                    "label": "unknown",
+                    "basis": "name-match",
+                    "scope": "selected-weapon-resource-archive-only",
+                    "reference_sha256": (
+                        fingerprint_text(reference) if reference is not None else None
+                    ),
+                    "alternatives": [],
+                }
+            )
+            candidate = {
+                "item_row": index,
+                "item_skin_lookup": selection,
             }
-        )
-        candidate = {
-            "item_row": index,
-            "item_skin_lookup": selection,
-        }
-        if selection["alternatives"]:
-            value = row.values[hero_index]
-            candidate["hero_join"] = {
-                "label": "inferred",
-                "semantics": "unknown",
-                "all_hero_row_alternatives": list(range(len(tables["hero"].rows))),
-                "zero_based_ordinal_hypothesis": (
-                    value
-                    if type(value) is int and 0 <= value < len(tables["hero"].rows)
-                    else None
-                ),
-            }
-        candidates.append(candidate)
+            if selection["alternatives"]:
+                value = row.values[hero_index]
+                hero = tables.get("hero")
+                candidate["hero_join"] = {
+                    "label": "inferred",
+                    "semantics": "unknown",
+                    "scope_state": "available" if hero is not None else "not-attempted",
+                    "all_hero_row_alternatives": (
+                        list(range(len(hero.rows))) if hero is not None else []
+                    ),
+                    "zero_based_ordinal_hypothesis": (
+                        value
+                        if hero is not None
+                        and type(value) is int
+                        and 0 <= value < len(hero.rows)
+                        else None
+                    ),
+                }
+            candidates.append(candidate)
 
-    hero_rows, character_failures = _character_candidates(
-        root_path, character_pairs, tables["character"], tables["hero"]
-    )
+    if "character" in tables and "hero" in tables:
+        expected_resources = {
+            (
+                pair["resource_archive"]["archive_path_sha256"],
+                pair["resource_archive"]["archive_sha256"],
+            )
+            for pair in inventory["pairs"]
+            if pair["category"] == "character"
+        }
+        hero_rows, character_failures = _character_candidates(
+            root_path,
+            character_pairs,
+            tables["character"],
+            tables["hero"],
+            expected_resources=expected_resources,
+        )
+    else:
+        hero_rows, character_failures = [], 0
     states = Counter(candidate["item_skin_lookup"]["state"] for candidate in candidates)
     matched_indices = [
         candidate["item_row"]
         for candidate in candidates
         if candidate["item_skin_lookup"]["alternatives"]
     ]
-    type_counts = Counter(
-        item.rows[index].values[type_index] for index in matched_indices
+    type_counts = (
+        Counter(item.rows[index].values[type_index] for index in matched_indices)
+        if item is not None
+        else Counter()
     )
     hero_counts = Counter(
         candidates[index]["hero_join"]["zero_based_ordinal_hypothesis"]
         for index in matched_indices
     )
-    char_discovery = discovery["character"]
-    complete = bool(character_pairs) and not any(
-        (
-            discovery["skipped_links"],
-            discovery["scan_errors"],
-            character_failures,
-            char_discovery["missing_resource"],
-            char_discovery["missing_texture"],
-            char_discovery["ambiguous"],
+    item_lookup_errors = sum(
+        dependency.state.value == "error" for dependency in item_dependencies
+    )
+    character_scope_incomplete = bool(
+        character_failures
+        or discovery["scan_errors"]
+        or discovery["skipped_links"]
+        or any(
+            discovery["character"][field]
+            for field in ("missing_resource", "missing_texture", "ambiguous")
         )
+    )
+    complete = (
+        inventory["complete"]
+        and weapon_state == "resolved"
+        and init_inventory["archive_selection"]["state"] == "resolved"
+        and all(
+            value["state"] == "resolved"
+            for value in init_inventory["selected_tables"].values()
+        )
+        and not character_failures
+        and not item_lookup_errors
     )
     return {
         "complete": complete,
-        "tables": {
-            key: {"member": member_locator(members[key]), "rows": len(table.rows)}
-            for key, table in sorted(tables.items())
-        },
+        "complete_scope": "selected-discovery-and-classification-only",
+        "global_absence_established": False,
+        "tables": init_inventory["selected_tables"],
+        "initialization_inventory": init_inventory,
+        "occurrence_inventory": inventory,
         "discovery": {
             "character_pairs": len(character_pairs),
             "character_pair_failures": character_failures,
             "scan_errors": discovery["scan_errors"],
             "skipped_links": discovery["skipped_links"],
             "weapon_pairs": len(weapon_pairs),
+            "item_lookup_errors": item_lookup_errors,
+            "accessory_pairs": sum(
+                pair[0].name.casefold() in {"res_accessories.pak", "res_accessory.pak"}
+                for pair in attachment_pairs
+            ),
+        },
+        "weapon_selection": {
+            "state": weapon_state,
+            "scope": "discovered-paired-weapon-archives-only",
+            "alternatives": _sorted(weapon_alternatives),
         },
         "weapon_graph": {
-            "nodes": len(graph.nodes),
-            "edges": len(graph.edges),
-            "dependencies": len(graph.dependencies),
-            "issues": len(graph.issues),
-            "bindings": len(extended.bindings),
+            "state": weapon_state,
+            "nodes": len(graph.nodes) if graph is not None else 0,
+            "edges": len(graph.edges) if graph is not None else 0,
+            "dependencies": len(graph.dependencies) if graph is not None else 0,
+            "issues": len(graph.issues) if graph is not None else 0,
+            "bindings": len(extended.bindings) if extended is not None else 0,
             "dependency_states": [
                 {"kind": kind, "state": state, "label": label, "count": count}
                 for (kind, state, label), count in sorted(
                     Counter(
                         (dep.target_kind.value, dep.state.value, dep.label.value)
-                        for dep in graph.dependencies
+                        for dep in (graph.dependencies if graph is not None else ())
                     ).items()
                 )
             ],
         },
         "item_lookup_states": dict(sorted(states.items())),
+        "item_candidate_scope_state": (
+            "not-attempted"
+            if item is None or graph is None
+            else "partial"
+            if item_lookup_errors
+            else "available"
+        ),
         "candidate_item_rows": len(matched_indices),
         "matched_item_type_distribution": [
             {"value": value, "count": count}
@@ -615,6 +940,13 @@ def build_corpus_report(root: str | Path) -> dict[str, Any]:
                 hero_counts.items(), key=lambda pair: (pair[0] is None, pair[0] or 0)
             )
         ],
+        "hero_candidate_scope_state": (
+            "not-attempted"
+            if "character" not in tables or "hero" not in tables or not character_pairs
+            else "partial"
+            if character_scope_incomplete
+            else "available"
+        ),
         "hero_candidates": hero_rows,
         "items": candidates,
         "proven_bindings": 0,
@@ -1288,6 +1620,7 @@ def match_capture_to_corpus(capture: object, corpus: dict[str, Any]) -> dict[str
     """Compare full occurrence identities, retaining unresolved table semantics."""
     result: dict[str, Any] = {
         "status": "unavailable",
+        "scope": "selected-candidates-only",
         "item_character_relationship": "unknown",
         "binding_is_proven": False,
     }
@@ -1358,11 +1691,14 @@ def match_capture_to_corpus(capture: object, corpus: dict[str, Any]) -> dict[str
                     character_matches.add(
                         (hero["hero_row"], character["character_row"])
                     )
+    matched = bool(table_match and descriptors and model_matches and character_matches)
     return {
         **result,
         "status": (
             "candidate-match"
-            if table_match and descriptors and model_matches and character_matches
+            if matched
+            else "unresolved-incomplete-selected-scope"
+            if not corpus.get("complete", False)
             else "no-candidate-match"
         ),
         "table_occurrences_match": table_match,
@@ -1794,7 +2130,7 @@ def build_report(
         "schema": SCHEMA,
         "version": VERSION,
         "complete": corpus["complete"],
-        "complete_scope": "corpus-discovery-and-classification-only",
+        "complete_scope": "selected-discovery-and-classification-only",
         "corpus": corpus,
         "traces": summaries,
         "controls": controlled

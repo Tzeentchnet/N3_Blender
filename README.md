@@ -26,16 +26,20 @@ The shipped evidence records explain the limits and next experiments for
 [attachment binding](docs/ATTACHMENT-EVIDENCE.md).
 [Signal and clip evidence](docs/FORMATS.md#animation-types-signals-and-notify-status)
 is summarized in the format notes; the roadmap has the completed/partial/blocked
-matrix. None of these records proves runtime identities or enables a writer.
+matrix. A bounded resolver observation identifies one animation resource, not
+its actor or gameplay semantics. None of these records enables a writer.
 
 ## Foundation candidate
 
 The manifest identifies `0.14.1` as an ungated candidate, not a completed
-release. Static checks find eight import operators and zero exports; no native
-writer exists and the recomp receipt consumer is `false`. The historical
-`0.14.0` Blender results below do not satisfy the candidate's required Blender
-5.2.2 source, save/reopen, archive-build, or isolated-install gates, which
-have not been run for this candidate.
+release. Static checks find nine import operators and zero exports; no native
+writer exists and the recomp receipt consumer is `false`. The manifest lists
+44 explicit shipped paths; Blender implicitly adds the manifest for 45 archive
+files. Blender 5.2.2 synthetic source/save-reopen smoke passed. The private
+six-pair/54-sample deformation comparison remains `preview-regression-only`,
+with metre and release approval false; neither result approves the candidate
+for release. No `0.14.1` Blender-built release ZIP or isolated-installed
+release has been claimed.
 
 The source checkout contains the version-1 aggregate character snapshot
 `docs\snapshots\character-animation-0.14.0.json` (SHA-256
@@ -48,20 +52,27 @@ and limitations are in [the release procedure](docs/RELEASE.md) and
 source checkout, not the extension ZIP.
 
 The original snapshot comparison used recomp HEAD
-`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`; closeout checks use
-`74897d56dfc9ed853a752a4ffd853040d63526a4` with uncommitted integration
-changes in both checkouts. These identify observed base commits, not clean
-release-pinned inputs. CI is configured for synthetic Python and packaging
-checks only, without Blender, retail fixtures, or cross-repository checks.
-ZIPs remain local-only.
+`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16` and an earlier closeout used
+`74897d56dfc9ed853a752a4ffd853040d63526a4`. This integration lane began from
+clean base revisions add-on `fd27105854501f2edd701c71f01a9578b78a53bd` and
+recomp `bc062b2b7b148ae5f53cf14bfc69464f1ada2d37`; the current changes were
+validated on top of them and are not included in those hashes. They are not
+release pins. The latest local lane passed 456 synthetic tests per Python
+interpreter. The verified in-memory CI archive fingerprint and its scope are
+recorded in [the release procedure](docs/RELEASE.md). Hosted
+[run 41683738344](https://github.com/Tzeentchnet/N3_Blender/actions/runs/41683738344)
+passed 316 tests on each of Ubuntu and Windows at the add-on base commit,
+with zero artifacts; it does not cover subsequent changes, Blender, or the
+private corpus. ZIPs remain local-only.
 
 ## Historical read-only baseline
 
-The shared 0.14.0 baseline below is a documentation snapshot, not a claim that
-the current candidate is a completed release. Its receipt-schema fingerprint
-is the SHA-256 of UTF-8 JSON with sorted keys, compact separators, and
-unescaped non-ASCII characters; the receipt remains an unconsumed future
-contract.
+The 0.14.1 baseline marker below describes the current source operator
+contract, not a completed release; the 0.14.0 Blender results remain
+historical. Its receipt-schema fingerprint is the SHA-256 of UTF-8 JSON with
+sorted keys, compact separators, and unescaped non-ASCII characters; the
+receipt remains an unconsumed future contract. The historical `0.14.0`
+release had eight imports; the ninth is the detached diagnostic described below.
 Run `python -B tools\check_consistency.py` for local checks; use
 `python -B tools\check_consistency.py --recomp-root '<recomp-checkout>'`
 to check marker parity and the receipt schema against the local recomp.
@@ -69,10 +80,10 @@ to check marker parity and the receipt schema against the local recomp.
 <!-- n3-blender-baseline
 {
   "marker_version": 1,
-  "addon_version": "0.14.0",
+  "addon_version": "0.14.1",
   "blender_minimum": "5.2.0",
   "read_only": true,
-  "import_operator_count": 8,
+  "import_operator_count": 9,
   "import_operators": [
     "import_scene.n3_bm",
     "import_scene.n3_skin",
@@ -81,7 +92,8 @@ to check marker parity and the receipt schema against the local recomp.
     "import_scene.n3_bsmap_terrain_package",
     "import_scene.n3_level_package",
     "import_scene.n3_navigation_package",
-    "import_scene.n3_camera_package"
+    "import_scene.n3_camera_package",
+    "import_scene.n3_detached_attachment"
   ],
   "package_members": "in-memory",
   "redistributable_fixtures": "synthetic",
@@ -105,6 +117,7 @@ to check marker parity and the receipt schema against the local recomp.
 | Level package | `import_scene.n3_level_package` |
 | Navigation package | `import_scene.n3_navigation_package` |
 | Camera package | `import_scene.n3_camera_package` |
+| Detached attachment diagnostic | `import_scene.n3_detached_attachment` |
 
 ## Current read-only research status
 
@@ -192,17 +205,36 @@ to check marker parity and the receipt schema against the local recomp.
     35.658 seconds; the 48,509,105-byte scene reopened in 0.581 seconds;
   - the game-data authoring tables define 27 animation types and 42 animation
     signal kinds, including hit, sound, particle, weapon visibility, and trail
-    events. No per-clip signal records have yet been linked to `.ba` clips, so
-    the importer deliberately creates no timeline markers;
+    events. Pure-Python AS-101 and INFO-100 readers retain bounded records,
+    source offsets, hashes, and opaque fields; they do not prove payload
+    meanings or link records to `.ba` clips. The importer deliberately creates
+    no timeline markers;
   - the next animation milestone establishes timing, mode-2 interpolation,
     loop/root-motion conventions, and the storage/linkage of animation
     signals without inventing semantic clip names.
 - Character attachments:
   - no weapon/accessory-to-bone relationship is currently assigned;
   - bone names alone are not treated as socket evidence;
-  - future attachment import will keep assets separate, require an
-    evidence-backed socket and local transform before parenting, and retain
-    unresolved candidates as detached diagnostics.
+  - **File > Import > N3 Detached Attachment Preview (.pak)** requires an
+    explicit resource/texture pair, their logical archive paths and occurrence
+    numbers, and a selection JSON object containing `resource_archive`,
+    `texture_archive`, and `descriptor` records copied from the occurrence
+    inventory. In the source-only `tools\attachment_binding_report.py` output,
+    copy the two archive records and one descriptor from the same
+    `occurrence_inventory.pairs` member list into that object. The descriptor
+    record supplies its package-member index, path hash, size, and content
+    hash; identical or case-colliding members are not selected by name or hash.
+    Archive paths are relative to the inventory root; the paths and archive
+    occurrence numbers are caller-supplied labels, not fields inside a PAK;
+  - preflight reparses both packages and resolves each model and texture
+    reference by its own occurrence. Missing or ambiguous textures permit only
+    an explicitly requested, entirely untextured diagnostic. Unsafe,
+    unsupported, or ambiguous models and unverified pass-count mismatches
+    produce no preview geometry;
+  - each preview is an unparented collection instance with a separate asset
+    collection and persistent identity, dependency, and hypothesis metadata.
+    Socket and attachment-local transform remain explicitly unknown; animation
+    changes do not bind or move the detached asset.
 - Package-backed static resource libraries:
   - **File > Import > N3 Static Resource Package (.pak)** pairs any selected
     `*_res.pak` with its case-insensitive `*_tex.pak` sibling and resolves
@@ -434,7 +466,8 @@ After those gates pass, install the locally built ZIP from Blender's
 **N3 Character Package (.pak)**, **N3 Static Resource Package (.pak)**,
 **N3 Terrain Package (.pak)**, **N3 Navigation Package (.pak)**,
 **N3 Camera Package (.pak)**, **N3 Model (.bm)**, or
-**N3 Model Descriptor (.skin)**.
+**N3 Model Descriptor (.skin)**. The separate **N3 Detached Attachment Preview
+(.pak)** is a diagnostic only, never automatic bone binding.
 
 The character importer defaults to three representative candidate Actions.
 Choose **Selected Indices** and enter zero-based indices/ranges such as

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 import re
@@ -97,6 +98,38 @@ class CharacterAsset:
     textures: tuple[CharacterTexture, ...]
     selection_failures: tuple[str, ...] = ()
     format_profile: str = CHARACTER_PROFILE
+
+
+def resolve_palette_bone_names(
+    palette: Iterable[str],
+    bone_names: Iterable[str],
+) -> tuple[str, ...]:
+    """Resolve source palette names to the armature's actual bone names."""
+    bones_by_name: dict[str, str] = {}
+    for bone_name in bone_names:
+        folded = bone_name.casefold()
+        if folded in bones_by_name:
+            raise N3FormatError(
+                "Armature has ambiguous case-insensitive bone names "
+                f"{bones_by_name[folded]!r} and {bone_name!r}"
+            )
+        bones_by_name[folded] = bone_name
+
+    resolved = []
+    seen_palette: set[str] = set()
+    for name in palette:
+        folded = name.casefold()
+        if folded in seen_palette:
+            raise N3FormatError(
+                f"Model palette has duplicate case-insensitive bone {name!r}"
+            )
+        seen_palette.add(folded)
+        if folded not in bones_by_name:
+            raise N3FormatError(
+                f"Model palette bone {name!r} is missing from the armature"
+            )
+        resolved.append(bones_by_name[folded])
+    return tuple(resolved)
 
 
 def _replace_suffix(reference: str, suffix: str) -> str:

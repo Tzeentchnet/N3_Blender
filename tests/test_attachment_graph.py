@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError, replace
 import json
 import unittest
+from dataclasses import FrozenInstanceError, replace
 from unittest import mock
 
 from n3_blender.attachment_graph import (
@@ -32,8 +32,10 @@ from n3_blender.attachment_graph import (
     VectorConvention,
     build_attachment_graph,
     fingerprint_text,
+    inventory_attachment_graph,
     resolve_member_dependency,
 )
+from n3_blender.errors import N3FormatError
 from n3_blender.package import PackageFile, parse_pak
 from tests.fixtures import (
     make_36t_raw,
@@ -220,6 +222,374 @@ class AttachmentInventoryTests(unittest.TestCase):
         )
         self.assertEqual(graph.bindings, ())
 
+    def test_inventory_preserves_occurrences_casefold_groups_and_weight_usage(
+        self,
+    ) -> None:
+        animation = make_ba(include_child=True)
+        duplicate_bones = bytearray(animation)
+        child_offset = duplicate_bones.index(b"B_CHILD\0")
+        duplicate_bones[child_offset : child_offset + 7] = b"b_root\0"
+        positions = [(0.0, 0.0, 0.0)] * 3
+        weighted = make_record(
+            name="weighted",
+            positions=positions,
+            indices=[0, 1, 2],
+            bone_palette=("b_root", "B_CHILD", "NO_MATCH"),
+            bone_indices=[(0, 0), (0, 1), (999, 0)],
+            bone_weights=[(0.5, 0.5), (0.25, 0.75), (0.0, 1.0)],
+        )
+        without_influences = make_record(
+            name="unavailable",
+            positions=positions,
+            indices=[0, 1, 2],
+            bone_palette=("B_ROOT",),
+        )
+        model = make_bm([weighted, without_influences], marker=2)
+        duplicate_palette = make_bm(
+            [
+                make_record(
+                    name="rejected",
+                    positions=positions,
+                    indices=[0, 1, 2],
+                    bone_palette=("B_ROOT", "b_root"),
+                    bone_indices=[(0,)] * 3,
+                )
+            ],
+            marker=2,
+        )
+        resources = _package(
+            (
+                ("one.ba", animation),
+                ("ONE.BA", animation),
+                ("case.ba", make_ba(name="b_root", include_child=True)),
+                ("bad.ba", b"malformed"),
+                ("duplicate.ba", bytes(duplicate_bones)),
+                ("mesh.bm", model),
+                ("MESH.BM", model),
+                ("duplicate.bm", duplicate_palette),
+                (
+                    "candidate.skin",
+                    make_skin(model="mesh.bm", effect="missing.fx", textures=()),
+                ),
+                ("bad.skin", b"malformed"),
+                ("some.fx", b"opaque"),
+                ("table.sox", b"opaque"),
+                ("unknown.bin", b"opaque"),
+            )
+        )
+        textures = _package((("unused.36t", b"opaque"),))
+        graph = build_attachment_graph(
+            resources,
+            textures,
+            resource_path="resource.pak",
+            texture_path="texture.pak",
+            resource_occurrence=3,
+        )
+        resource_archive = ArchiveIdentity("resource.pak", resources.source_sha256, 3)
+        texture_archive = ArchiveIdentity("texture.pak", textures.source_sha256)
+        inventory = inventory_attachment_graph(graph, resource_archive, texture_archive)
+
+        self.assertEqual(inventory["profile"], "n3.attachment-pair-inventory-v1")
+        self.assertEqual(len(inventory["bones"]), 6)
+        roots = [
+            bone
+            for bone in inventory["bones"]
+            if bone["name_casefold_sha256"] == fingerprint_text("b_root")
+        ]
+        self.assertEqual({bone["member"]["member_index"] for bone in roots}, {0, 1, 2})
+        self.assertEqual(len({bone["id"] for bone in roots}), 3)
+        self.assertEqual(roots[0]["member"]["archive_occurrence"], 3)
+        self.assertTrue(all(bone["parent_ordinal"] is None for bone in roots))
+        children = [bone for bone in inventory["bones"] if bone["ordinal"] == 1]
+        self.assertTrue(all(bone["parent_ordinal"] == 0 for bone in children))
+        self.assertTrue(all(bone["parent_label"] == "inferred" for bone in children))
+        child_node = next(
+            node
+            for node in graph.to_dict()["nodes"]
+            if node["identity"].get("kind") == "bone"
+            and node["identity"]["indices"] == [1]
+        )
+        self.assertEqual(child_node["parent_basis"], "bind-composition-v1")
+        self.assertEqual(child_node["parent_label"], "inferred")
+
+        entries = [
+            entry
+            for entry in inventory["palette_entries"]
+            if entry["member"]["member_index"] == 5
+        ]
+        self.assertEqual(len(inventory["palette_entries"]), 8)
+        by_position = {
+            (entry["record_ordinal"], entry["palette_ordinal"]): entry
+            for entry in entries
+        }
+        self.assertEqual(
+            by_position[(0, 0)]["usage"],
+            {
+                "state": "observed",
+                "positive_weight_references": 4,
+                "positive_weight_vertices": 3,
+                "basis": "source-weight-stream",
+            },
+        )
+        self.assertEqual(by_position[(0, 1)]["usage"]["positive_weight_vertices"], 1)
+        self.assertEqual(by_position[(0, 2)]["usage"]["positive_weight_references"], 0)
+        self.assertEqual(
+            by_position[(1, 0)]["usage"],
+            {
+                "state": "unavailable",
+                "positive_weight_references": None,
+                "positive_weight_vertices": None,
+                "basis": None,
+            },
+        )
+        group = next(
+            group
+            for group in inventory["symbol_groups"]
+            if group["symbol_casefold_sha256"] == fingerprint_text("b_root")
+        )
+        self.assertEqual(group["match_state"], "name-candidates")
+        self.assertEqual(len(group["variants"]), 2)
+        self.assertEqual(sum(len(item["bones"]) for item in group["variants"]), 3)
+        self.assertEqual(
+            sum(len(item["palette_entries"]) for item in group["variants"]), 4
+        )
+        unmatched = next(
+            group
+            for group in inventory["symbol_groups"]
+            if group["symbol_casefold_sha256"] == fingerprint_text("no_match")
+        )
+        self.assertEqual(
+            unmatched["match_state"], "unmatched-in-selected-eligible-members"
+        )
+        self.assertFalse(inventory["scope"]["global_absence_established"])
+        self.assertTrue(
+            inventory["scope"]["unsupported_members_excluded_from_symbol_groups"]
+        )
+        states = {
+            member["member"]["member_index"]: member
+            for member in inventory["members"]
+            if member["archive_role"] == "resource"
+        }
+        self.assertEqual(
+            [states[index]["parse_state"] for index in (3, 4, 7, 9)],
+            ["unsupported"] * 4,
+        )
+        self.assertEqual(states[11]["kind"], "table")
+        self.assertEqual(states[12]["kind"], "opaque-companion")
+        model_dependency = next(
+            dependency
+            for dependency in inventory["dependencies"]
+            if dependency["target_kind"] == "model"
+        )
+        self.assertEqual(model_dependency["state"], "ambiguous")
+        self.assertEqual(len(model_dependency["alternatives"]), 2)
+        self.assertEqual(
+            len(
+                {
+                    item["member"]["member_sha256"]
+                    for item in model_dependency["alternatives"]
+                }
+            ),
+            1,
+        )
+        self.assertTrue(
+            any(
+                dependency["target_kind"] == "effect"
+                and dependency["state"] == "missing"
+                for dependency in inventory["dependencies"]
+            )
+        )
+        self.assertEqual(graph.bindings, ())
+        self.assertNotIn("B_ROOT", json.dumps(inventory))
+        self.assertNotIn("NO_MATCH", json.dumps(inventory))
+
+        reordered = replace(
+            graph,
+            nodes=tuple(reversed(graph.nodes)),
+            edges=tuple(reversed(graph.edges)),
+            dependencies=tuple(reversed(graph.dependencies)),
+            issues=tuple(reversed(graph.issues)),
+            symbol_groups=tuple(
+                replace(
+                    group,
+                    variants=tuple(
+                        replace(
+                            variant,
+                            bones=tuple(reversed(variant.bones)),
+                            palette_entries=tuple(reversed(variant.palette_entries)),
+                        )
+                        for variant in reversed(group.variants)
+                    ),
+                )
+                for group in reversed(graph.symbol_groups)
+            ),
+        )
+        self.assertEqual(graph.to_json(), reordered.to_json())
+        self.assertEqual(
+            inventory,
+            inventory_attachment_graph(reordered, resource_archive, texture_archive),
+        )
+
+    def test_equal_symbol_hashes_do_not_merge_distinct_name_groups(self) -> None:
+        model = make_bm(
+            [
+                make_record(
+                    name="mesh",
+                    positions=[(0.0, 0.0, 0.0)] * 3,
+                    indices=[0, 1, 2],
+                    bone_palette=("B_ROOT", "B_CHILD"),
+                    bone_indices=[(0,)] * 3,
+                )
+            ],
+            marker=2,
+        )
+        resources = _package((("a.ba", make_ba(include_child=True)), ("a.bm", model)))
+        textures = _package((("a.36t", b"opaque"),))
+        colliding_names = {"B_ROOT", "B_CHILD", "b_root", "b_child"}
+
+        def collision(value: str) -> str:
+            return "a" * 64 if value in colliding_names else fingerprint_text(value)
+
+        with mock.patch(
+            "n3_blender.attachment_graph.fingerprint_text", side_effect=collision
+        ):
+            graph = build_attachment_graph(
+                resources,
+                textures,
+                resource_path="resource.pak",
+                texture_path="texture.pak",
+            )
+            inventory = inventory_attachment_graph(
+                graph,
+                ArchiveIdentity("resource.pak", resources.source_sha256),
+                ArchiveIdentity("texture.pak", textures.source_sha256),
+            )
+        groups = [
+            group
+            for group in inventory["symbol_groups"]
+            if group["symbol_casefold_sha256"] == "a" * 64
+        ]
+        self.assertEqual(len(groups), 2)
+        self.assertTrue(
+            all(group["match_state"] == "name-candidates" for group in groups)
+        )
+        self.assertTrue(
+            all(
+                len(group["variants"]) == 1
+                and len(group["variants"][0]["bones"]) == 1
+                and len(group["variants"][0]["palette_entries"]) == 1
+                for group in groups
+            )
+        )
+        self.assertNotEqual(
+            groups[0]["variants"][0]["bones"], groups[1]["variants"][0]["bones"]
+        )
+        self.assertTrue(
+            all(
+                item["usage"]["basis"] == "rigid-implicit-unit"
+                for item in inventory["palette_entries"]
+            )
+        )
+
+    def test_inventory_metadata_and_symbol_groups_reject_inconsistent_data(
+        self,
+    ) -> None:
+        graph = _sample_graph()
+        child = next(
+            node
+            for node in graph.nodes
+            if isinstance(node.identity, EntityIdentity)
+            and node.identity.kind is EntityKind.BONE
+            and node.identity.indices == (1,)
+        )
+        entry = next(
+            node
+            for node in graph.nodes
+            if isinstance(node.identity, EntityIdentity)
+            and node.identity.kind is EntityKind.PALETTE_ENTRY
+        )
+        with self.assertRaises(ValueError):
+            replace(child, parent_ordinal=1)
+        with self.assertRaises(ValueError):
+            replace(
+                entry, positive_weight_vertices=entry.positive_weight_references + 1
+            )
+        with self.assertRaises(ValueError):
+            replace(graph, symbol_groups=())
+        group = next(
+            group
+            for group in graph.symbol_groups
+            if any(variant.bones for variant in group.variants)
+        )
+        variant = next(variant for variant in group.variants if variant.bones)
+        with self.assertRaises(ValueError):
+            replace(variant, bones=variant.bones * 2)
+
+    def test_inventory_projection_excludes_other_archive_occurrences(self) -> None:
+        resources = _package((("a.ba", make_ba()), ("a.bm", _model(skinned=True))))
+        textures = _package((("a.36t", b"opaque"),))
+        first = build_attachment_graph(
+            resources,
+            textures,
+            resource_path="one/resource.pak",
+            texture_path="one/texture.pak",
+        )
+        second = build_attachment_graph(
+            resources,
+            textures,
+            resource_path="two/resource.pak",
+            texture_path="two/texture.pak",
+        )
+        combined = AttachmentGraph(
+            first.nodes + second.nodes,
+            first.edges + second.edges,
+            first.dependencies + second.dependencies,
+            first.issues + second.issues,
+            first.bindings + second.bindings,
+            first.symbol_groups + second.symbol_groups,
+        )
+        resource = ArchiveIdentity("one/resource.pak", resources.source_sha256)
+        texture = ArchiveIdentity("one/texture.pak", textures.source_sha256)
+        self.assertEqual(
+            inventory_attachment_graph(combined, resource, texture),
+            inventory_attachment_graph(first, resource, texture),
+        )
+
+    def test_dependency_lookup_error_preserves_other_asset_occurrences(self) -> None:
+        resources = _package(
+            (
+                ("valid.bm", _model()),
+                ("bad.skin", make_skin(model="broken.bm", textures=())),
+                ("valid.skin", make_skin(model="valid.bm", textures=())),
+            )
+        )
+        textures = _package((("unused.36t", b"opaque"),))
+        original_lookup = PackageFile.lookup
+
+        def lookup(package: PackageFile, name: str):
+            if name.casefold() == "broken.bm":
+                raise N3FormatError("SECRET_LOOKUP_FAILURE")
+            return original_lookup(package, name)
+
+        with mock.patch.object(PackageFile, "lookup", lookup):
+            graph = build_attachment_graph(
+                resources,
+                textures,
+                resource_path="resource.pak",
+                texture_path="texture.pak",
+            )
+        models = [
+            item for item in graph.dependencies if item.target_kind is EntityKind.MODEL
+        ]
+        self.assertEqual(
+            {item.state for item in models},
+            {DependencyState.ERROR, DependencyState.RESOLVED},
+        )
+        error = next(item for item in models if item.state is DependencyState.ERROR)
+        self.assertEqual(error.alternatives, ())
+        self.assertNotIn("SECRET_LOOKUP_FAILURE", graph.to_json())
+        self.assertEqual(graph.bindings, ())
+
     def test_unsafe_reference_recognized_even_if_skin_parser_normalizes_dot(
         self,
     ) -> None:
@@ -255,7 +625,7 @@ class AttachmentInventoryTests(unittest.TestCase):
             serialized, _sample_graph(label="/different/host/path").to_json()
         )
         self.assertEqual(
-            json.loads(serialized)["profile"], "n3.attachment-evidence-graph-v1"
+            json.loads(serialized)["profile"], "n3.attachment-evidence-graph-v2"
         )
         for forbidden in (
             "PrivatePerson",
@@ -386,6 +756,8 @@ class IdentityAndDependencyTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             replace(ambiguous, state=DependencyState.RESOLVED)
+        with self.assertRaises(ValueError):
+            replace(ambiguous, state=DependencyState.ERROR)
         with self.assertRaises(ValueError):
             replace(ambiguous, alternatives=(ambiguous.alternatives[0],) * 2)
         duplicate_occurrence = replace(

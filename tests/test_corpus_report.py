@@ -617,6 +617,243 @@ class CorpusReportTests(unittest.TestCase):
         )
         self._assert_private(report)
 
+    def test_occurrence_inventory_covers_selected_pairs_without_snapshot_changes(
+        self,
+    ) -> None:
+        animation = make_ba(include_child=True)
+        character_entries = (
+            ("hero.skin", make_skin(model="hero.bm", textures=())),
+            ("hero.bm", _model(palette=("B_ROOT", "MISSING"), weighted=True)),
+            ("hero.ba", animation),
+            ("copy.ba", animation),
+            ("case.ba", make_ba(name="b_root", include_child=True)),
+            ("bad.ba", b"malformed animation"),
+            (f"{SECRET}.bin", b"opaque fixture text"),
+        )
+        self._pair(character_entries, directory=self.root / "one")
+        self._pair(character_entries, directory=self.root / "two")
+        (self.root / "res_weapons.pak").write_bytes(
+            make_pak(
+                (
+                    (
+                        f"{SECRET}.skin",
+                        make_skin(model="weapon.bm", effect="missing.fx", textures=()),
+                    ),
+                    ("weapon.bm", _model()),
+                    ("WEAPON.BM", _model()),
+                    ("visible.fx", b"opaque effect"),
+                    ("unknown.sox", b"opaque table"),
+                    ("unknown.bin", b"opaque companion"),
+                )
+            )
+        )
+        (self.root / "tex_weapons.pak").write_bytes(
+            make_pak((("unused.36t", b"texture"),))
+        )
+        (self.root / "res_accessory.pak").write_bytes(
+            make_pak(
+                (
+                    ("accessory.skin", make_skin(model="accessory.bm", textures=())),
+                    ("accessory.bm", _model()),
+                    ("accessory.fx", b"effect"),
+                )
+            )
+        )
+        (self.root / "tex_accessory.pak").write_bytes(
+            make_pak((("unused.36t", b"texture"),))
+        )
+        extra_resource = self.root / "selected-resource.pak"
+        extra_texture = self.root / "selected-texture.pak"
+        extra_resource.write_bytes(make_pak((("other.bin", b"opaque"),)))
+        extra_texture.write_bytes(make_pak((("other.36t", b"texture"),)))
+        selections = [(extra_resource.name, extra_texture.name)]
+
+        inventory = corpus.build_attachment_inventory(
+            self.root, attachment_pairs=selections
+        )
+        self.assertTrue(inventory["complete"])
+        self.assertEqual(inventory["schema"], "n3.attachment-occurrence-inventory")
+        self.assertEqual(inventory["version"], 1)
+        self.assertEqual(
+            inventory["scope"]["attachment_selection"],
+            {"weapon": 1, "accessory": 1, "explicit": 1},
+        )
+        self.assertFalse(inventory["scope"]["global_absence_established"])
+        self.assertFalse(inventory["scope"]["unpaired_archives_inventoried"])
+        characters = [
+            pair for pair in inventory["pairs"] if pair["category"] == "character"
+        ]
+        self.assertEqual(len(characters), 2)
+        self.assertEqual(
+            characters[0]["resource_archive"]["archive_sha256"],
+            characters[1]["resource_archive"]["archive_sha256"],
+        )
+        self.assertNotEqual(
+            characters[0]["resource_archive"]["archive_path_sha256"],
+            characters[1]["resource_archive"]["archive_path_sha256"],
+        )
+        roots = [
+            bone
+            for pair in characters
+            for bone in pair["bones"]
+            if bone["ordinal"] == 0
+        ]
+        self.assertEqual(len(roots), 6)
+        self.assertEqual(len({bone["id"] for bone in roots}), 6)
+        self.assertEqual(
+            len(
+                {
+                    bone["member"]["member_sha256"]
+                    for bone in roots
+                    if bone["member"]["member_index"] in (2, 3)
+                }
+            ),
+            1,
+        )
+        self.assertTrue(
+            all(
+                any(
+                    group["match_state"] == "unmatched-in-selected-eligible-members"
+                    and group["symbol_casefold_sha256"]
+                    == hashlib.sha256(b"missing").hexdigest()
+                    for group in pair["symbol_groups"]
+                )
+                for pair in characters
+            )
+        )
+        self.assertTrue(
+            all(
+                any(
+                    member["kind"] == "animation"
+                    and member["parse_state"] == "unsupported"
+                    for member in pair["members"]
+                )
+                for pair in characters
+            )
+        )
+        weapon = next(
+            pair for pair in inventory["pairs"] if pair["category"] == "weapon"
+        )
+        self.assertTrue(
+            {"descriptor", "model", "effect", "table", "opaque-companion"}
+            <= {member["kind"] for member in weapon["members"]}
+        )
+        dependency = next(
+            item for item in weapon["dependencies"] if item["target_kind"] == "model"
+        )
+        self.assertEqual(dependency["state"], "ambiguous")
+        self.assertEqual(len(dependency["alternatives"]), 2)
+        self.assertTrue(
+            any(
+                item["target_kind"] == "effect" and item["state"] == "missing"
+                for item in weapon["dependencies"]
+            )
+        )
+        self.assertEqual(
+            inventory,
+            corpus.build_attachment_inventory(self.root, attachment_pairs=selections),
+        )
+        aggregate = corpus.build_report(self.root, attachment_pairs=selections)
+        self.assertNotIn("occurrence_inventory", aggregate)
+        corpus.validate_report(aggregate)
+        self._assert_private(inventory)
+
+    def test_occurrence_inventory_reports_incomplete_and_unsupported_scope(
+        self,
+    ) -> None:
+        resource, _texture = self._minimal()
+        resource.write_bytes(
+            make_pak(
+                (
+                    ("hero.skin", make_skin(model="hero.bm", textures=())),
+                    ("hero.bm", _model()),
+                    ("hero.ba", make_ba()),
+                    ("bad.ba", b"malformed"),
+                    ("bad.bm", b"malformed"),
+                    ("bad.skin", b"malformed"),
+                )
+            )
+        )
+        (self.root / "orphan_char_res.pak").write_bytes(
+            make_pak((("orphan.ba", make_ba()),))
+        )
+        (self.root / "res_accessories.pak").write_bytes(
+            make_pak((("orphan.bin", b"not selected"),))
+        )
+        (self.root / "damaged_char_res.pak").write_bytes(b"not a package")
+        (self.root / "damaged_char_tex.pak").write_bytes(
+            make_pak((("unused.36t", b"texture"),))
+        )
+        stray_name = "unselected-res.pak"
+        (self.root / stray_name).write_bytes(make_pak((("other.bin", b"stray"),)))
+
+        selections = [(r"..\outside.pak", "not-present.pak")]
+        inventory = corpus.build_attachment_inventory(
+            self.root, attachment_pairs=selections
+        )
+        self.assertFalse(inventory["complete"])
+        self.assertEqual(inventory["scope"]["character"]["missing_texture"], 1)
+        self.assertEqual(inventory["scope"]["attachments"]["missing_texture"], 1)
+        self.assertEqual(inventory["scope"]["invalid_selections"], 1)
+        self.assertFalse(inventory["scope"]["other_archives_inventoried"])
+        self.assertFalse(inventory["scope"]["global_absence_established"])
+        self.assertEqual(
+            [failure["state"] for failure in inventory["pair_failures"]],
+            ["resource-format"],
+        )
+        pair = next(
+            pair for pair in inventory["pairs"] if pair["category"] == "character"
+        )
+        rejected = {
+            member["member"]["member_index"]: member
+            for member in pair["members"]
+            if member["archive_role"] == "resource"
+            and member["parse_state"] == "unsupported"
+        }
+        self.assertEqual(set(rejected), {3, 4, 5})
+        self.assertEqual(
+            {entry["issue"] for entry in rejected.values()},
+            {
+                "animation-parse-rejected",
+                "model-parse-rejected",
+                "descriptor-parse-rejected",
+            },
+        )
+        self.assertNotIn(
+            hashlib.sha256(stray_name.encode()).hexdigest(),
+            json.dumps(inventory),
+        )
+        self.assertEqual(
+            inventory,
+            corpus.build_attachment_inventory(self.root, attachment_pairs=selections),
+        )
+        self._assert_private(inventory)
+
+    def test_occurrence_inventory_keeps_other_members_after_dependency_lookup_error(
+        self,
+    ) -> None:
+        self._minimal()
+        original_lookup = PackageFile.lookup
+
+        def lookup(package: PackageFile, name: str):
+            if name.casefold() == "hero.bm":
+                raise N3FormatError(SECRET)
+            return original_lookup(package, name)
+
+        with mock.patch.object(PackageFile, "lookup", lookup):
+            inventory = corpus.build_attachment_inventory(self.root)
+        self.assertFalse(inventory["complete"])
+        self.assertEqual(inventory["scope"]["dependency_lookup_errors"], 1)
+        self.assertEqual(inventory["pair_failures"], [])
+        pair = inventory["pairs"][0]
+        self.assertEqual(len(pair["bones"]), 1)
+        model = next(
+            item for item in pair["dependencies"] if item["target_kind"] == "model"
+        )
+        self.assertEqual(model["state"], "error")
+        self.assertEqual(model["alternatives"], [])
+        self._assert_private(inventory)
+
     def test_unclassified_animation_gate_and_lookup_errors_do_not_leak(self) -> None:
         self._pair(
             (

@@ -96,6 +96,33 @@ def _route(rate: int = 30) -> dict:
     }
 
 
+def _trace_v3() -> dict:
+    trace = _trace()
+    trace.update(version=3, sources=dict(analysis.SOURCES_V3),
+                 clock={"kind": "performance_counter", "frequency": 10_000_000})
+    trace["identity"].update(
+        actor_generation=0, instance_generation=2, ba_generation=3,
+        source={"status": "unavailable", "archive_generation": 0, "archive_slot": None,
+                "archive_content_sha256": None, "member_sha256": None,
+                "member_index": None, "archive_size": 0, "member_size": 0},
+    )
+    trace["counts"].update({name: 0 for name in analysis.COUNTERS_V3 - analysis.COUNTERS})
+    trace["counts"]["events_started"] = 8
+    for index, (queue, evaluation) in enumerate(zip(trace["queue"], trace["evaluation"])):
+        base = index * 100
+        queue.update(event_id=index * 2 + 1, parent_event_id=0,
+                     begin_tick=base + 10, end_tick=base + 90)
+        evaluation.update(event_id=index * 2 + 2, parent_event_id=index * 2 + 1,
+                          begin_tick=base + 20, end_tick=base + 80)
+    return trace
+
+
+def _route_v4(rate: int = 0) -> dict:
+    route = _route(rate)
+    route.update(version=4, clock_mode="original" if rate == 0 else "presentation_target")
+    return route
+
+
 def _cases(cases: list[dict], provenance: str = "synthetic") -> bytes:
     return _encoded(
         {
@@ -185,6 +212,250 @@ def _boundary_case(**changes) -> dict:
 
 
 class TraceAnalysisTests(unittest.TestCase):
+    def test_host_clock_timing_compares_rates_without_claiming_source_fps(self) -> None:
+        trace = _trace_v3()
+        trace["clock"]["frequency"] = 1000
+        for index, (queue, evaluation) in enumerate(zip(trace["queue"], trace["evaluation"])):
+            base = index * 40
+            queue.update(begin_tick=base + 1, end_tick=base + 30)
+            evaluation.update(time=index, begin_tick=base + 5, end_tick=base + 25)
+        summary = analysis.analyze_run(_encoded(trace), _encoded(_route_v4()), sibling_paths_checked=True)
+        timing = summary["host_clock_timing"]
+        self.assertEqual(timing["observed_pairs"], 3)
+        self.assertEqual(timing["clock"], "host_performance_counter_not_simulation_time")
+        self.assertEqual(timing["candidates"]["25"]["maximum_frame_residual"], 0)
+        self.assertAlmostEqual(timing["candidates"]["30"]["median_frame_residual"], 0.2)
+        self.assertEqual(timing["discriminating_pairs"]["25_vs_30"], 3)
+        self.assertTrue(timing["correlation_eligible"])
+        self.assertIn("unknown", timing["conclusion"])
+        altered = copy.deepcopy(trace)
+        altered["evaluation"][1]["caller"] = "0x11111111"
+        altered["evaluation"][3]["time"] = 0
+        comparison = analysis._analyze_host_clock_timing(altered, False)
+        self.assertEqual(comparison["observed_pairs"], 0)
+        self.assertEqual(comparison["skipped_pairs"]["clip_or_caller_changed"], 2)
+        self.assertEqual(comparison["skipped_pairs"]["frame_reversal"], 1)
+        self.assertFalse(comparison["correlation_eligible"])
+
+    def test_quaternion_probe_is_correlated_bounded_and_sanitized(self) -> None:
+        trace = _trace_v3()
+        trace["evaluation"][0]["time"] = 0.25
+        trace["counts"]["events_started"] = 9
+        trace["quaternion_probe"] = {
+            "version": 1, "helper": "0x8229ca98",
+            "component_order": "guest_vmx_lanes_0_to_3",
+            "capacity": 128, "per_evaluation_capacity": 8,
+            "counts": {"seen": 1, "invalid_context": 0, "invalid_input": 0,
+                       "invalid_output": 0, "per_evaluation_full": 0,
+                       "total_full": 0, "parent_dropped": 0},
+            "samples": [{
+                "caller": "0x8229a214", "bone": 0, "factor": 0.25,
+                "left": [1, 0, 0, 0], "right": [0, 1, 0, 0],
+                "result": [0.75, 0.25, 0, 0], "event_id": 9,
+                "parent_event_id": 2, "begin_tick": 30, "end_tick": 40,
+            }],
+        }
+        route = _route_v4()
+        route["quaternion_probe"] = True
+        summary = analysis.analyze_run(_encoded(trace), _encoded(route), sibling_paths_checked=True)
+        site = summary["quaternion_probe"]["sites"]["0x8229a214"]
+        self.assertEqual(site["quarter_evaluation_inputs"], 1)
+        self.assertEqual(site["candidates"]["linear_raw_preserve_sign_preserved"]
+                         ["maximum_component_residual"], 0)
+        self.assertGreater(site["candidates"]["linear_normalized_preserve_sign_preserved"]
+                           ["maximum_component_residual"], 0)
+        self.assertEqual(summary["recorded_cross_stream_sequence_ids"], 9)
+        self.assertNotIn('"left"', json.dumps(summary))
+        self.assertNotIn('"result"', json.dumps(summary))
+        mutations = (
+            lambda t: t["quaternion_probe"]["counts"].update(seen=2),
+            lambda t: t["quaternion_probe"]["samples"][0].update(parent_event_id=7),
+            lambda t: t["quaternion_probe"]["samples"][0].update(bone=1),
+            lambda t: t["quaternion_probe"]["samples"][0].update(caller="0xdeadbeef"),
+            lambda t: t["quaternion_probe"]["samples"][0].update(end_tick=81),
+            lambda t: t["quaternion_probe"]["samples"][0].update(left=[1, 2, 3]),
+        )
+        for mutate in mutations:
+            broken = copy.deepcopy(trace)
+            mutate(broken)
+            with self.subTest(mutation=mutate), self.assertRaises(analysis.AnalysisError):
+                analysis.parse_trace(_encoded(broken))
+        route.pop("quaternion_probe")
+        mismatch = analysis.analyze_run(_encoded(trace), _encoded(route), sibling_paths_checked=True)
+        self.assertIn("quaternion_opt_in_mismatch", mismatch["exclusion_reasons"])
+
+    def test_legacy_source_label_and_dispatch_extension(self) -> None:
+        trace = _trace_v3()
+        trace["sources"] = dict(analysis.SOURCES_V3_LEGACY)
+        self.assertEqual(analysis.parse_trace(_encoded(trace)), trace)
+        trace["dispatch"] = {
+            "version": 1, "resource_hook": "0x8217ad08",
+            "setup_wrapper_calls": dict.fromkeys(analysis.DISPATCH_WRAPPERS, 0),
+            "resource_calls": 5, "flag_zero": 1, "handle_minus_one": 1,
+            "eligible": 3, "unreadable": 0,
+            "setup_rejections": {
+                "scope_skipped": 0, "filter_mismatch": 0, "vtable_unreadable": 0,
+                "vtable_unsupported": 0, "input_invalid": 0, "candidates": 0,
+                "post_identity_failed": 0, "other_after_selection": 0, "repeat_selected": 0,
+            },
+            "setup_vtables": {
+                "capacity": 16, "full": 0, "zero": 0, "getter_unreadable": 0, "entries": [],
+            },
+        }
+        self.assertEqual(analysis.parse_trace(_encoded(trace))["dispatch"]["eligible"], 3)
+        trace["counts"]["setup_calls"] = 2
+        trace["dispatch"]["setup_rejections"]["vtable_unsupported"] = 2
+        entry = {"vtable": "0xdeadbeef", "getter": "0xcafef00d", "calls": 2}
+        trace["dispatch"]["setup_vtables"]["entries"] = [entry]
+        summary = analysis.analyze_run(_encoded(trace), _encoded(_route_v4()), sibling_paths_checked=True)
+        self.assertEqual(summary["dispatch"]["setup_vtables"]["recorded_calls"], 2)
+        self.assertNotIn("0xdeadbeef", json.dumps(summary))
+        broken = copy.deepcopy(trace)
+        broken["dispatch"]["setup_vtables"]["entries"] = [entry, entry]
+        with self.assertRaises(analysis.AnalysisError):
+            analysis.parse_trace(_encoded(broken))
+        broken = copy.deepcopy(trace)
+        broken["dispatch"]["setup_vtables"]["full"] = 1
+        with self.assertRaises(analysis.AnalysisError):
+            analysis.parse_trace(_encoded(broken))
+        trace["dispatch"]["eligible"] = 4
+        with self.assertRaises(analysis.AnalysisError):
+            analysis.parse_trace(_encoded(trace))
+
+    def test_v3_correlates_nested_events_without_claiming_simulation_time(self) -> None:
+        summary = analysis.analyze_run(
+            _encoded(_trace_v3()), _encoded(_route_v4()), sibling_paths_checked=True
+        )
+        self.assertTrue(summary["route_observation_eligible"])
+        self.assertTrue(summary["correlation"]["eligible"])
+        self.assertEqual(summary["correlation"]["nested_events"], 4)
+        self.assertEqual(summary["recorded_cross_stream_sequence_ids"], 8)
+        events = summary["correlation"]["events"]
+        self.assertEqual([event["event_id"] for event in events], list(range(1, 9)))
+        self.assertEqual((events[1]["stream"], events[1]["parent_event_id"],
+                          events[1]["begin_tick"], events[1]["end_tick"]),
+                         ("evaluation", 1, 20, 80))
+        self.assertEqual(summary["correlation"]["clock"]["interpretation"],
+                         "host_ticks_not_simulation_time")
+        self.assertEqual(summary["route"]["clock_mode"], "original")
+        self.assertEqual(summary["route"]["frame_rate_target"], 0)
+        self.assertEqual(summary["recorded_wall_or_simulation_timestamps"], 0)
+        self.assertNotIn(PRIVATE, json.dumps(summary))
+
+    def test_v3_rejects_malformed_generations_events_and_loss(self) -> None:
+        mutations = (
+            lambda t: t.update(stop_reason="none"),
+            lambda t: t["identity"].update(instance_generation=3),
+            lambda t: t["identity"].update(actor_generation=7),
+            lambda t: t["identity"]["source"].update(archive_size=1),
+            lambda t: t["identity"]["source"].update(archive_slot=0),
+            lambda t: t["identity"]["source"].update(status="resolved"),
+            lambda t: t["clock"].update(frequency=0),
+            lambda t: t["queue"][1].update(event_id=1),
+            lambda t: t["evaluation"][0].update(parent_event_id=0, begin_tick=81, end_tick=80),
+            lambda t: t["evaluation"][0].update(begin_tick=9),
+            lambda t: t["evaluation"][1].update(parent_event_id=2),
+            lambda t: t["counts"].update(events_started=9),
+            lambda t: t["counts"].update(events_abandoned=1),
+            lambda t: t["counts"].update(queue_full=1),
+            lambda t: t["counts"].update(counter_saturated=2),
+            lambda t: t["counts"].update(events_started=1 << 64),
+            lambda t: t["queue"][0].update(event_id=True),
+        )
+        for mutate in mutations:
+            trace = _trace_v3()
+            mutate(trace)
+            with self.subTest(mutation=mutate), self.assertRaises(analysis.AnalysisError):
+                analysis.parse_trace(_encoded(trace))
+        route = _route_v4()
+        route["clock_mode"] = "presentation_target"
+        with self.assertRaises(analysis.AnalysisError):
+            analysis.parse_route(_encoded(route))
+
+    def test_v3_loss_and_legacy_route_are_ineligible_for_correlation(self) -> None:
+        trace = _trace_v3()
+        trace["queue"].pop(0)
+        trace["counts"].update(queue_full=1, events_abandoned=1)
+        summary = analysis.analyze_run(_encoded(trace), _encoded(_route_v4()),
+                                       sibling_paths_checked=True)
+        self.assertFalse(summary["correlation"]["eligible"])
+        self.assertIn("event_or_identity_loss", summary["correlation"]["exclusion_reasons"])
+        trace = _trace_v3()
+        trace["queue"] = trace["queue"][2:]
+        trace["counts"].update(queue_full=2, events_abandoned=2)
+        analysis.parse_trace(_encoded(trace))
+        trace["counts"].update(events_started=7, queue_full=1, events_abandoned=1)
+        with self.assertRaises(analysis.AnalysisError):
+            analysis.parse_trace(_encoded(trace))
+        legacy_route = analysis.analyze_run(_encoded(_trace_v3()), _encoded(_route()),
+                                            sibling_paths_checked=True)
+        self.assertFalse(legacy_route["correlation"]["eligible"])
+        self.assertIn("route_clock_mode_not_recorded", legacy_route["correlation"]["exclusion_reasons"])
+        legacy_trace = analysis.analyze_run(_encoded(_trace()), _encoded(_route()),
+                                            sibling_paths_checked=True)
+        self.assertIsNone(legacy_trace["correlation"]["events"])
+        self.assertIn("legacy_trace_has_no_shared_event_ids",
+                      legacy_trace["correlation"]["exclusion_reasons"])
+
+    def test_v3_matches_decompressed_archive_and_exact_member_index(self) -> None:
+        ba = make_ba(frame_counts=(8,))
+        archive = parse_pak(make_pak((("other.bin", b"synthetic"), (PRIVATE + ".ba", ba))))
+        trace = _trace_v3()
+        trace["identity"]["source"] = {
+            "status": "resolved", "archive_generation": 1, "archive_slot": 3,
+            "archive_content_sha256": archive.decompressed_sha256,
+            "member_sha256": hashlib.sha256(ba).hexdigest(),
+            "member_index": 1, "archive_size": archive.decompressed_size, "member_size": len(ba),
+        }
+        trace = analysis.parse_trace(_encoded(trace))
+        report = analysis.analyze_archive_candidates(trace, archive)
+        self.assertEqual(report["binding"], "resolver_observed_and_content_matched")
+        self.assertEqual(report["resolver_member_index"], 1)
+        self.assertEqual(report["resolver_archive_slot"], 3)
+        with_probe = copy.deepcopy(trace)
+        with_probe["evaluation"][0]["time"] = 1.75
+        with_probe["counts"]["events_started"] = 9
+        with_probe["quaternion_probe"] = {
+            "version": 1, "helper": "0x8229ca98",
+            "component_order": "guest_vmx_lanes_0_to_3",
+            "capacity": 128, "per_evaluation_capacity": 8,
+            "counts": {"seen": 1, "invalid_context": 0, "invalid_input": 0,
+                       "invalid_output": 0, "per_evaluation_full": 0,
+                       "total_full": 0, "parent_dropped": 0},
+            "samples": [{
+                "caller": "0x8229a214", "bone": 0, "factor": 0.25,
+                "left": [0, 0, 0, 1], "right": [0, 0, 0, 1],
+                "result": [0, 0, 0, 1], "event_id": 9,
+                "parent_event_id": 2, "begin_tick": 30, "end_tick": 40,
+            }],
+        }
+        linked = analysis.analyze_archive_candidates(
+            analysis.parse_trace(_encoded(with_probe)), archive)["source_quaternion_correlations"]
+        self.assertEqual(linked["counts"]["both_inputs_signed_matched"], 1)
+        self.assertEqual(linked["counts"]["factor_and_bracket_consistent"], 1)
+        self.assertEqual(linked["maximum_best_factor_residual"], 0)
+        self.assertNotIn('"left"', json.dumps(linked))
+        invalid_slot = copy.deepcopy(trace)
+        invalid_slot["identity"]["source"]["archive_slot"] = 64
+        with self.assertRaises(analysis.AnalysisError):
+            analysis.parse_trace(_encoded(invalid_slot))
+        self.assertNotIn(PRIVATE, json.dumps(report))
+        wrong_index = copy.deepcopy(trace)
+        wrong_index["identity"]["source"]["member_index"] = 0
+        with self.assertRaises(analysis.AnalysisError):
+            analysis.analyze_archive_candidates(wrong_index, archive)
+        other = parse_pak(make_pak(((PRIVATE + ".ba", ba),)))
+        self.assertEqual(analysis.analyze_archive_candidates(trace, other)["resolver_comparison"],
+                         "archive_content_hash_mismatch")
+        duplicates = parse_pak(make_pak(((PRIVATE + ".ba", ba), (PRIVATE.lower() + ".BA", ba))))
+        duplicated = copy.deepcopy(trace)
+        duplicated["identity"]["source"].update(
+            archive_content_sha256=duplicates.decompressed_sha256,
+            archive_size=duplicates.decompressed_size, member_index=1,
+        )
+        with self.assertRaises(analysis.AnalysisError):
+            analysis.analyze_archive_candidates(duplicated, duplicates)
+
     def test_summary_separates_streams_and_presentation_clock(self) -> None:
         trace = _trace()
         trace["counts"]["queue_full"] = 9

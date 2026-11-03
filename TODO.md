@@ -74,10 +74,13 @@ and distinct unique-payload/member-occurrence counts.
 document claims exporter/stager integration that does not exist.
 
 The current policy is decided, but no ZIP publication is authorized. The
-recomp pin for closeout is
-`74897d56dfc9ed853a752a4ffd853040d63526a4`; the earlier snapshot comparison
-used `62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`. Both working trees contain
-uncommitted changes, so release provenance still requires clean pinned inputs.
+earlier closeout used recomp
+`74897d56dfc9ed853a752a4ffd853040d63526a4`; the original snapshot comparison
+used `62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`. This integration lane began
+from clean base revisions add-on `fd27105854501f2edd701c71f01a9578b78a53bd`
+and recomp `bc062b2b7b148ae5f53cf14bfc69464f1ada2d37`; current changes were
+validated on top, not included in those hashes. Release provenance still
+requires clean pinned inputs.
 
 ### Continuous integration
 
@@ -86,18 +89,25 @@ uncommitted changes, so release provenance still requires clean pinned inputs.
 - [x] Keep Blender 5.2.2 background/save/reopen validation as a pinned local
   release gate unless a trustworthy matching CI runtime is available.
 - [ ] Document the exact local release command sequence and expected outputs.
-- [ ] Verify the configured workflow on a hosted push.
+- [x] Verify the configured workflow on a hosted push.
 - [ ] Run the `0.14.1` Blender 5.2.2 source/save-reopen, Blender-built ZIP,
-  and isolated-install gates.
+  and isolated-install **release** gates against clean pinned inputs.
 
 **Done when:** ordinary codec regressions are caught on every push and the
 Blender-specific release gate remains explicit.
 
 **Partial:** the workflow definition and synthetic Python/packaging checks
-are verified locally, but no hosted push has been observed. The release guide
+are verified locally. The [hosted push run 41683738344](https://github.com/Tzeentchnet/N3_Blender/actions/runs/41683738344)
+for commit `fd27105854501f2edd701c71f01a9578b78a53bd` succeeded on
+`ubuntu-24.04` and `windows-2022`, running 316 tests per job with zero
+uploaded artifacts. It does not validate subsequent changes. The release guide
 documents the available commands and expected results while deliberately
 blocking the full sequence until the remaining applicable format-corpus scope
-and acceptance criteria exist. No `0.14.1` Blender gate has been executed.
+and acceptance criteria exist. The latest local lane passed 456 tests per
+Python interpreter; a Blender 5.2.2 synthetic source/save-reopen smoke also
+passed, but no `0.14.1` Blender-built release ZIP or isolated install is
+claimed. The current manifest has 44 explicit paths and 45 archive files
+including the implicit manifest.
 
 ## P0 - Animation runtime semantics
 
@@ -117,20 +127,28 @@ and acceptance criteria exist. No `0.14.1` Blender gate has been executed.
 - [ ] Record evidence from more than one character and animation profile.
 - [ ] Replace the `source_fps_unverified` preview hint only after the runtime
   convention is proven.
+- [x] Reconcile the route-v4 provenance contract across recomp and the add-on
+  analyzers while retaining explicitly unverified historical routes.
+- [ ] Validate the live hook ABI and actor/instance/BA identity, then obtain
+  loss-free actor-bound captures for at least two identified profiles.
 
 **Done when:** a pure evaluator matches runtime samples for representative
 static, looping, locomotion, and high-motion clips at integer and subframe
 times.
 
-**Partial:** generated-code paths and bounded count-only captures are
-documented in [runtime animation evidence](docs/RUNTIME-ANIMATION.md), but
-there are no linked local pose values or two verified runtime characters.
-The FPS, interpolation, duplicate-key, boundary and Blender conformance
-gates remain open.
+**Partial:** the newer trace-v3 probes capture bounded quaternion-helper
+samples and one resolver-observed resource, but no bound actor or two verified
+characters. All three 30/40/60 runs stopped `identity_changed` with losses;
+their residuals are not conformance. Both readers accept historical routes
+without binary provenance as unverified, validate current v4 provenance
+fields, and gate correlation on signal/quaternion losses and actor-generation
+mismatches. Live actor-bound capture and ABI/identity evidence are still
+required; see [runtime animation evidence](docs/RUNTIME-ANIMATION.md). FPS,
+interpolation, duplicate-key, boundary and Blender conformance remain open.
 
 ### Root motion
 
-- [ ] Inventory root-bone translation/rotation behavior across all strict
+- [x] Inventory root-bone translation/rotation behavior across all strict
   animation profiles.
 - [ ] Distinguish locomotion displacement from ordinary body/root pose data.
 - [ ] Prove whether the runtime consumes, removes, accumulates, or resets root
@@ -143,9 +161,10 @@ gates remain open.
 runtime world motion without losing source transforms.
 
 **Partial:** the [root inventory](docs/ROOT-MOTION.md) covers all 49 accepted
-source payloads and 565 member occurrences. Resource-scoped probes have no
-actor/root/child matrices or proven wraps; runtime consumption and a Blender
-extraction/save-reopen comparison remain unverified. No root extraction exists.
+source payloads and 565 member occurrences; the snapshot and comparison
+hashes were rechecked. Resource-scoped probes have no actor/root/child matrices
+or proven wraps; runtime consumption and a Blender extraction/save-reopen
+comparison remain unverified. No root extraction exists.
 
 ## P0 - Animation signals and semantic linkage
 
@@ -160,23 +179,25 @@ extraction/save-reopen comparison remain unverified. No root extraction exists.
 - [ ] Prove the exact character package, animation member, and clip-index
   linkage.
 - [ ] Determine whether signal frames share the transform-track time base.
-- [ ] Keep the 11 trailing `.ba` payloads unsupported until their extra bytes
+- [x] Keep the 11 trailing `.ba` payloads unsupported until their extra bytes
   are decoded or explicitly separated from animation signals.
 
 **Done when:** at least two independent characters expose matching parsed
 signal records whose runtime effects occur on the predicted clips and frames.
 
 **Partial:** 85 AS payloads, 4,300 groups and 18,477 bounded records are
-characterized; 86 same-family BA/AS/INFO triples remain heuristics. The
+characterized; 86 same-family BA/AS/INFO triples remain heuristics. Two
+foreground-unowned probes observed zero selection, dispatch and effects. The
 [signal evidence](docs/FORMATS.md#animation-types-signals-and-notify-status)
 still needs resolver/actor/row/dispatch/effect correlation for two characters.
 The 11 trailing and seven inverse-bind profiles remain unsupported.
 
 ### Blender representation
 
-- [ ] Define typed pure-Python signal records without depending on `bpy`.
-- [ ] Add malformed/bounds tests and redistributable synthetic fixtures.
-- [ ] Preserve unknown signal parameters and source offsets/hashes.
+- [x] Define typed pure-Python AS-101 and INFO-100 records without `bpy`.
+- [x] Add malformed/bounds tests and redistributable synthetic fixtures.
+- [x] Preserve unknown signal parameters, opaque ranges, source offsets/hashes,
+  and source bytes in memory without adding a writer.
 - [ ] Add neutrally named timeline markers only for proven records.
 - [ ] Map signal types to descriptive marker metadata without triggering
   sounds, particles, damage, weapons, or other gameplay behavior in Blender.
@@ -208,13 +229,17 @@ neutral index label; runtime semantic names are unknown.
 
 ## P0 - Multi-character deformation validation
 
-- [ ] Select a named validation matrix covering different bone counts,
-  hierarchy shapes, helper bones, mesh palette layouts, and shared `.ba`
-  profiles.
+- [x] Define a hash-identified validation matrix covering six eligible
+  animation/model pairs, different bone counts and palette layouts; retain
+  shared-member rejections rather than silently promoting them.
+- [ ] Include an eligible shared `.ba` deformation case if a separately
+  supported model profile becomes available.
 - [ ] Compare rest pose, first/last frames, loop boundaries, and clips with
   large rotations/translations from multiple viewpoints.
-- [ ] Add measurable bind, pose, palette, and skinning error thresholds to the
-  private Blender validation.
+- [x] Measure the private Blender bone maximum and per-bone RMS preview
+  regression thresholds for all six pairs and 54 samples.
+- [ ] Apply metre-based vertex thresholds only after scale and units are
+  independently justified; complete visual/runtime validation separately.
 - [ ] Confirm Action switching does not retain transforms from the previous
   clip.
 - [ ] Validate repeated-frame keys visually after runtime semantics are known.
@@ -226,26 +251,29 @@ neutral index label; runtime semantic names are unknown.
 **Done when:** the named character matrix remains undistorted across
 representative clips and save/reopen, with reproducible numeric checks.
 
-**Partial:** six eligible source payload pairs cover 71 candidate occurrences,
-and independent source-space bind/skin checks are recorded in the
-[deformation matrix](docs/ROADMAP.md#a4-multi-character-deformation-validation).
-No multi-profile Blender deformation, Action-switch, save/reopen, visual, or
-runtime comparison has passed.
+**Partial:** six eligible pairs cover 71 candidate occurrences. A private
+Blender 5.2.2 run measured all 54 selected samples and passed the bone preview
+thresholds, but vertex thresholds, metre approval and release approval are
+false. Synthetic Action-switch/save-reopen smoke passed; it is not private
+visual or runtime acceptance. Exact per-profile residuals and remaining gates
+are in the [deformation matrix](docs/ROADMAP.md#a4-multi-character-deformation-validation).
 
 ## P0 - Attachment evidence and import
 
 ### Attachment inventory
 
-- [ ] Inventory deforming and non-deforming/helper bone names across all
-  validated character profiles.
-- [ ] Record repeated candidates such as weapon/helper bones without assigning
-  socket semantics from names alone.
-- [ ] Inventory `res_weapons.pak`, `tex_weapons.pak`, character `.bin`
-  companions, descriptors, effects, and loadout/state tables.
+- [x] Inventory indexed animation bones and model palettes for the selected
+  paired corpus, retaining weighted/unweighted and ambiguous occurrences
+  without assigning helper or socket semantics.
+- [x] Record repeated bone and asset candidates without assigning socket
+  semantics from names alone.
+- [x] Inventory the selected weapon pair, character `.bin` companions,
+  descriptors, effects and available initialization-table occurrences; keep
+  unscanned scopes explicit.
 - [ ] Find explicit character/loadout-to-attachment asset relationships.
 - [ ] Recover socket/bone identifiers and attachment-local transforms from
   format or runtime evidence.
-- [ ] Classify ambiguous or unresolved relationships without parenting.
+- [x] Classify ambiguous or unresolved relationships without parenting.
 
 **Done when:** at least one attachment relationship includes a proven source
 asset, character/loadout, socket, and local transform.
@@ -256,21 +284,23 @@ loadout, winning member, socket and synchronized transform evidence is missing.
 
 ### Attachment asset graph
 
-- [ ] Reuse ambiguity-safe `.skin -> .bm -> .36t` resolution for weapons and
+- [x] Reuse ambiguity-safe `.skin -> .bm -> .36t` resolution for weapons and
   accessories.
-- [ ] Preserve package/member paths, hashes, format profiles, material
+- [x] Preserve package/member occurrence locators, hashes, format profiles, material
   limitations, and unresolved dependencies.
-- [ ] Keep attachments in separate Blender collections; do not join them to
+- [x] Keep diagnostic assets in separate Blender collections; do not join them to
   the character mesh.
-- [ ] Add a detached diagnostic preview when asset resolution succeeds but
+- [x] Add a detached diagnostic preview when asset resolution succeeds but
   socket evidence does not.
 
 **Done when:** supported attachments import independently with complete source
 identity and no fabricated rigging.
 
-**Partial:** the pure-Python graph retains dependency alternatives and source
-identity, but the dedicated detached Blender preview and its save/reopen gate
-remain unimplemented. Unresolved assets must stay detached.
+**Partial:** occurrence inventory v2 and the detached preview retain explicit
+archive/member identities and dependency alternatives. The synthetic Blender
+preview, Action-switch and save/reopen smoke passed without parenting; it does
+not validate an equipped asset, socket or attachment transform. Missing or
+ambiguous textures require an explicitly requested untextured diagnostic.
 
 ### Bone binding and animated validation
 

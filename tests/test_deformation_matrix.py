@@ -14,8 +14,23 @@ import unittest
 import uuid
 
 from n3_blender.animation import AnimationClip, AnimationKey, BoneTrack, parse_character_ba
+from n3_blender.character import (
+    CharacterPackagePair,
+    inventory_character_package,
+    load_character_candidate,
+)
+from n3_blender.errors import N3FormatError
+from n3_blender.model import parse_bm
 from n3_blender.package import parse_pak
-from tests.fixtures import make_ba, make_bm, make_pak, make_record, make_skin
+from tests.fixtures import (
+    make_ba,
+    make_bm,
+    make_deformation_ba,
+    make_deformation_packages,
+    make_pak,
+    make_record,
+    make_skin,
+)
 from tools import deformation_matrix as matrix
 
 
@@ -363,6 +378,256 @@ class OracleMathTests(unittest.TestCase):
             matrix.vertex_error_metrics(expected, ((zero,), (zero,)))
         with self.assertRaises(matrix.OracleError):
             matrix.vertex_error_metrics(((zero,),), (((float("nan"), 0, 0),),))
+
+
+class SyntheticDeformationFixtureTests(unittest.TestCase):
+    def setUp(self) -> None:
+        resources, textures = (parse_pak(data) for data in make_deformation_packages())
+        self.pair = CharacterPackagePair(
+            resource_path=Path("synthetic_char_res.pak"),
+            texture_path=Path("synthetic_char_tex.pak"),
+            resource_package=resources,
+            texture_package=textures,
+            candidates=inventory_character_package(resources, textures),
+        )
+        self.assets = tuple(
+            load_character_candidate(self.pair, candidate)
+            for candidate in self.pair.candidates
+        )
+
+    def assertMatrixClose(self, actual, expected, places: int = 6) -> None:
+        for actual_row, expected_row in zip(actual, expected, strict=True):
+            for value, reference in zip(actual_row, expected_row, strict=True):
+                self.assertAlmostEqual(value, reference, places=places)
+
+    def test_shared_ba_bind_closure_palette_and_object_transforms(self) -> None:
+        self.assertEqual(
+            tuple(asset.candidate.name for asset in self.assets),
+            ("Cast1", "Cast2", "Cast3"),
+        )
+        self.assertEqual(
+            len({asset.candidate.model_entry.index for asset in self.assets}), 3
+        )
+        self.assertEqual(
+            len({asset.candidate.animation_entry.index for asset in self.assets}), 1
+        )
+        self.assertEqual(
+            {asset.candidate.animation_linkage for asset in self.assets},
+            {"stripped-numeric-model-stem"},
+        )
+        self.assertEqual(len({asset.animation.source_sha256 for asset in self.assets}), 1)
+
+        animation = self.assets[0].animation
+        self.assertEqual(tuple(bone.parent_index for bone in animation.bones), (None, 0, 1, 0))
+        self.assertEqual(
+            tuple(bone.parent_name for bone in animation.bones),
+            (None, "b_root", "b_Arm", "B_root"),
+        )
+        bind_globals = matrix.hierarchical_globals(
+            tuple(bone.local_rest_matrix for bone in animation.bones),
+            tuple(bone.parent_index for bone in animation.bones),
+        )
+        for bone, bind in zip(animation.bones, bind_globals, strict=True):
+            self.assertNotEqual(bone.inverse_bind_matrix, matrix.IDENTITY)
+            self.assertMatrixClose(matrix.inverse(bone.inverse_bind_matrix), bind)
+            self.assertMatrixClose(
+                matrix.local_matrix(
+                    bone.default_translation,
+                    bone.default_rotation_xyzw,
+                    bone.default_scale,
+                ),
+                bone.local_rest_matrix,
+            )
+        for deformation in matrix.deformation_matrices(animation, bind_globals):
+            self.assertMatrixClose(deformation, matrix.IDENTITY)
+
+        self.assertNotEqual(
+            self.assets[0].model.records[0].transform,
+            self.assets[1].model.records[0].transform,
+        )
+        self.assertEqual(
+            self.assets[0].model.records[0].transform,
+            ((0.0, -1.5, 0.0, 32.0), (2.0, 0.0, 0.0, -11.0), (0.0, 0.0, 0.75, 9.0)),
+        )
+        self.assertEqual(
+            self.assets[0].model.records[0].bone_palette,
+            ("B_SIDE", "B_HAND", "B_ROOT", "B_ARM"),
+        )
+        self.assertEqual(
+            self.assets[1].model.records[0].bone_palette,
+            ("B_ARM", "B_ROOT", "B_SIDE", "B_HAND"),
+        )
+        self.assertEqual(
+            self.assets[2].model.records[0].bone_palette,
+            ("b_side", "B_hand", "b_root", "b_Arm"),
+        )
+        for asset in self.assets:
+            with self.subTest(candidate=asset.candidate.name):
+                self.assertEqual(len(asset.model.records), 2)
+                self.assertEqual(asset.model.records[0].transform, asset.model.records[1].transform)
+                vertices = matrix.prepare_vertices(asset.model, asset.animation)
+                self.assertEqual({len(influences) for _, influences in vertices}, {1, 2, 3, 4})
+                self.assertEqual(
+                    asset.model.records[0].skin_influences[0].bone_indices[1:],
+                    (65535, 65535, 65535),
+                )
+                rest_points = matrix.skin_vertices(
+                    vertices, matrix.deformation_matrices(animation, bind_globals)
+                )
+                for (position, _), actual in zip(vertices, rest_points, strict=True):
+                    for expected_component, actual_component in zip(position, actual, strict=True):
+                        self.assertAlmostEqual(expected_component, actual_component)
+        self.assertEqual(
+            tuple(
+                influences
+                for _, influences in matrix.prepare_vertices(self.assets[0].model, animation)
+            ),
+            tuple(
+                influences
+                for _, influences in matrix.prepare_vertices(self.assets[2].model, animation)
+            ),
+        )
+        self.assertEqual(len(self.assets[0].model.records[1].skin_influences[0].weights), 1)
+        self.assertEqual(len(self.assets[1].model.records[1].skin_influences[0].weights), 2)
+
+    def test_distinct_clips_missing_channels_and_repeated_values(self) -> None:
+        animation = self.assets[0].animation
+        self.assertEqual(tuple(clip.frame_count for clip in animation.clips), (5, 5, 5))
+        root_a = animation.clips[0].tracks[0]
+        self.assertEqual(tuple(key.frame for key in root_a.translation_keys), (0, 2, 2, 4))
+        self.assertEqual(tuple(key.frame for key in root_a.rotation_keys), (0, 2, 2, 4))
+        self.assertEqual(tuple(key.frame for key in root_a.scale_keys), (0, 2, 2, 4))
+        self.assertEqual(matrix.sample_keys(root_a.translation_keys, 2, (0, 0, 0)), (15, -7, 6))
+        self.assertEqual(matrix.sample_keys(root_a.translation_keys, 3, (0, 0, 0)), (17, -5, 7))
+        self.assertAlmostEqual(
+            matrix.sample_keys(root_a.scale_keys, 2, (1, 1, 1))[0], 1.2, places=6
+        )
+        repeated_rotation = matrix.sample_keys(
+            root_a.rotation_keys, 2, (0, 0, 0, 1), quaternion=True
+        )
+        self.assertAlmostEqual(repeated_rotation[2], math.sin(3 * math.pi / 8), places=6)
+        self.assertEqual(animation.clips[1].tracks[0].translation_keys, ())
+        self.assertEqual(animation.clips[2].tracks[1].rotation_keys, ())
+        self.assertEqual(animation.clips[2].tracks[2].scale_keys, ())
+        root_b_first = matrix.source_pose(animation, 1, 0)[0]
+        self.assertMatrixClose(root_b_first, animation.bones[0].local_rest_matrix)
+        self.assertEqual(matrix.source_pose(animation, 0, 2)[0][3][:3], (15, -7, 6))
+        points = matrix.prepare_vertices(self.assets[0].model, animation)
+        frame_points = [
+            matrix.skin_vertices(
+                points,
+                matrix.deformation_matrices(
+                    animation, matrix.source_pose(animation, clip, 2)
+                ),
+            )
+            for clip in range(3)
+        ]
+        self.assertEqual(len(set(frame_points)), 3)
+        self.assertNotEqual(frame_points[0], matrix.skin_vertices(
+            points, matrix.deformation_matrices(animation, matrix.source_pose(animation, 0, 0))
+        ))
+
+    def test_unsupported_modes_singular_bind_and_malformed_keys_fail_explicitly(self) -> None:
+        source = make_deformation_ba()
+        bone_offset = 24 + 3 * 4
+        bind_offset = bone_offset + 2 * 255
+        track_offset = bind_offset + 64 + 120
+        first_translation = track_offset + 8
+        for offset, value, message in (
+            (20, 1, "unsupported BA track mode 1"),
+            (track_offset, 1, "unsupported interpolation mode 1"),
+            (first_translation + 16, 4, "translation key 2 has invalid frame 2"),
+            (first_translation, 5, "translation key 0 has invalid frame 5"),
+        ):
+            with self.subTest(message=message):
+                damaged = bytearray(source)
+                struct.pack_into(">I", damaged, offset, value)
+                with self.assertRaisesRegex(N3FormatError, message):
+                    parse_character_ba(bytes(damaged))
+        damaged = bytearray(source)
+        struct.pack_into(">f", damaged, first_translation + 4, float("nan"))
+        with self.assertRaisesRegex(N3FormatError, "translation key 0 contains a non-finite value"):
+            parse_character_ba(bytes(damaged))
+        damaged = bytearray(source)
+        struct.pack_into(">3f", damaged, bind_offset, 0.0, 0.0, 0.0)
+        with self.assertRaisesRegex(
+            N3FormatError, "inverse bind rotation row 0 is not normalized"
+        ) as caught:
+            parse_character_ba(bytes(damaged))
+        self.assertEqual(caught.exception.code, "ba-inverse-bind-profile")
+        with self.assertRaisesRegex(matrix.OracleError, "singular"):
+            matrix.inverse(((0.0, 0.0, 0.0, 0.0), *matrix.IDENTITY[1:]))
+        animation = self.assets[0].animation
+        clip = animation.clips[0]
+        bad_track = replace(clip.tracks[0], interpolation_mode=1)
+        bad_clip = replace(clip, tracks=(bad_track, *clip.tracks[1:]))
+        with self.assertRaisesRegex(
+            matrix.OracleError, "unsupported or misordered animation track"
+        ):
+            matrix.source_pose(replace(animation, clips=(bad_clip, *animation.clips[1:])), 0, 0)
+        bad_track = replace(clip.tracks[0], rotation_keys=(AnimationKey(0, (0, 0, 0, 0)),))
+        bad_clip = replace(clip, tracks=(bad_track, *clip.tracks[1:]))
+        with self.assertRaisesRegex(matrix.OracleError, "zero-length quaternion"):
+            matrix.source_pose(replace(animation, clips=(bad_clip, *animation.clips[1:])), 0, 0)
+
+    def test_missing_bones_and_weight_errors_fail_explicitly(self) -> None:
+        positions = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
+        missing = make_record(
+            name="Missing",
+            positions=positions,
+            indices=[0, 1, 2],
+            bone_palette=("B_ROOT", "B_MISSING"),
+            bone_indices=[(0,)] * 3,
+        )
+        resources = parse_pak(make_pak((
+            ("Bad1.SKIN", make_skin(model="Bad1.bm", textures=())),
+            ("Bad1.BM", make_bm([missing], marker=2)),
+            ("Bad.BA", make_deformation_ba()),
+        )))
+        textures = parse_pak(make_pak((("unused.36t", b"synthetic"),)))
+        pair = CharacterPackagePair(
+            Path("bad_char_res.pak"), Path("bad_char_tex.pak"), resources, textures,
+            inventory_character_package(resources, textures),
+        )
+        with self.assertRaisesRegex(N3FormatError, "animation bones that are missing.*B_MISSING"):
+            load_character_candidate(pair, pair.candidates[0])
+        with self.assertRaisesRegex(matrix.OracleError, "palette bone is missing"):
+            matrix.prepare_vertices(
+                parse_bm(make_bm([missing], marker=2)), self.assets[0].animation
+            )
+        cases = (
+            ([(0, 1)] * 3, [(1.1, -0.1)] * 3, "negative skin weight"),
+            ([(0, 1)] * 3, [(0.25, 0.25)] * 3, "skin weights sum to"),
+            ([(0, 2)] * 3, [(0.5, 0.5)] * 3, "uses bone palette index 2"),
+            ([(0, 1)] * 3, [(float("nan"), 1.0)] * 3, "contains a non-finite float"),
+        )
+        for bone_indices, bone_weights, message in cases:
+            with self.subTest(message=message):
+                record = make_record(
+                    name="Bad Weight",
+                    positions=positions,
+                    indices=[0, 1, 2],
+                    bone_palette=("B_ROOT", "B_ARM"),
+                    bone_indices=bone_indices,
+                    bone_weights=bone_weights,
+                )
+                with self.assertRaisesRegex(N3FormatError, message):
+                    parse_bm(make_bm([record], marker=2))
+
+    def test_synthetic_transform_shape_is_explicit(self) -> None:
+        record_args = {
+            "name": "Bad Transform",
+            "positions": [(0.0, 0.0, 0.0)] * 3,
+            "indices": [0, 1, 2],
+        }
+        with self.assertRaisesRegex(ValueError, "transform must be 3 by 4"):
+            make_record(**record_args, transform=())
+        with self.assertRaisesRegex(ValueError, "compact records cannot store a transform"):
+            make_record(
+                **record_args,
+                header_size=0x9C,
+                transform=((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0)),
+            )
 
 
 class MatrixCorpusTests(unittest.TestCase):

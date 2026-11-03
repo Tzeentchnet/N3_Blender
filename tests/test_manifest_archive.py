@@ -62,8 +62,12 @@ class ManifestContractTests(unittest.TestCase):
         self.assertEqual(manifest.version, self.data["version"])
         self.assertNotIn(check_manifest.MANIFEST_PATH, manifest.build_paths)
         self.assertEqual(manifest.archive_paths[0], check_manifest.MANIFEST_PATH)
-        self.assertEqual(len(manifest.build_paths), 40)
-        self.assertEqual(len(manifest.archive_paths), 41)
+        self.assertEqual(len(manifest.build_paths), 44)
+        self.assertEqual(len(manifest.archive_paths), 45)
+        self.assertIn("n3_blender/signal_capture.py", manifest.build_paths)
+        self.assertIn("n3_blender/signals.py", manifest.build_paths)
+        self.assertIn("n3_blender/attachment_preview.py", manifest.build_paths)
+        self.assertIn("n3_blender/blender_attachment.py", manifest.build_paths)
         self.assertEqual(set(manifest.build_paths), set(check_manifest.REQUIRED_BUILD_PATHS))
         self.assertEqual(
             {f"n3_blender/{path.name}" for path in (ROOT / "n3_blender").glob("*.py")},
@@ -108,6 +112,10 @@ class ManifestContractTests(unittest.TestCase):
     def test_rejects_missing_extra_and_implicit_manifest_paths(self) -> None:
         for mutation, message in (
             ("missing", "missing"),
+            ("missing-signal", "missing"),
+            ("missing-signal-capture", "missing"),
+            ("missing-preview", "missing"),
+            ("missing-preview-blender", "missing"),
             ("unexpected", "unexpected"),
             ("manifest", "implicit"),
             ("duplicate", "duplicate"),
@@ -120,6 +128,14 @@ class ManifestContractTests(unittest.TestCase):
                 paths = data["build"]["paths"]
                 if mutation == "missing":
                     paths.remove("LICENSE")
+                elif mutation == "missing-signal":
+                    paths.remove("n3_blender/signals.py")
+                elif mutation == "missing-signal-capture":
+                    paths.remove("n3_blender/signal_capture.py")
+                elif mutation == "missing-preview":
+                    paths.remove("n3_blender/attachment_preview.py")
+                elif mutation == "missing-preview-blender":
+                    paths.remove("n3_blender/blender_attachment.py")
                 elif mutation == "unexpected":
                     paths.append("tests/fixture.py")
                 elif mutation == "manifest":

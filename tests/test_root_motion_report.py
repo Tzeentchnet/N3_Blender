@@ -488,6 +488,20 @@ def trace_fixture():
 
 
 class RuntimeSummaryTests(unittest.TestCase):
+    def test_v3_correlation_is_validated_without_claiming_root_transforms(self) -> None:
+        from tests.test_runtime_animation_analysis import _trace_v3
+
+        trace = _trace_v3()
+        summary = report.summarize_trace_bytes(json.dumps(trace).encode())
+        self.assertIn("version 3 structural", summary["validation"])
+        self.assertEqual(summary["root_motion_comparison"]["matched_transform_samples"], 0)
+        self.assertTrue(all(value is None for value in
+                            summary["root_motion_comparison"]["hypothesis_residuals"].values()))
+        trace["evaluation"][0]["parent_event_id"] = 0
+        trace["evaluation"][0]["event_id"] = trace["queue"][0]["event_id"]
+        with self.assertRaises(report.ResearchError):
+            report.summarize_trace_bytes(json.dumps(trace).encode())
+
     def test_sanitized_coverage_never_claims_wrap_or_hypothesis_residual(self) -> None:
         value = report.summarize_trace_bytes(json.dumps(trace_fixture()).encode())
         self.assertNotIn(PRIVATE, json.dumps(value))

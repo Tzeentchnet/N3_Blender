@@ -4,9 +4,11 @@ This is a future release procedure, **not evidence that its gates have passed**.
 The source version `0.14.1` is an ungated candidate; `0.14.0` is an earlier
 completed release and must not be replaced. The character baseline below has
 been checked, but complete private-corpus release coverage and acceptance
-criteria for every applicable format remain open. The `0.14.1` Blender 5.2.2
-source/save-reopen, Blender-built ZIP, and isolated-install gates have not been
-run and remain required.
+criteria for every applicable format remain open. A `0.14.1` Blender 5.2.2
+synthetic source/save-reopen smoke passed and a private deformation preview
+ran on the validated integration changes; they are not the clean-pinned
+release gate. A Blender-built `0.14.1` release ZIP and isolated-installed
+release have not been claimed and remain required.
 
 Release ZIPs and release hashes stay local. `dist/` is ignored: never commit
 it, upload ZIPs, attach them to a GitHub release, or distribute them
@@ -19,8 +21,8 @@ snapshot contains aggregate counts and hashes, not retail payloads.
 
 The manifest has a literal list of individual shipped files: the add-on
 entry point, its Python modules, `LICENSE`, `README.md`, and six shipped
-documents under `docs/`: 40 explicit paths. Blender 5.2 adds
-`blender_manifest.toml` **implicitly**, for 41 archive members; do not add it
+documents under `docs/`: 44 explicit paths. Blender 5.2 adds
+`blender_manifest.toml` **implicitly**, for 45 archive members; do not add it
 to `[build].paths`. The shipped documents include the detailed
 [runtime animation](RUNTIME-ANIMATION.md), [root motion](ROOT-MOTION.md), and
 [attachment evidence](ATTACHMENT-EVIDENCE.md) records. Tests, tooling,
@@ -48,8 +50,17 @@ pull requests, and manual dispatch on Ubuntu 24.04 and Windows 2022 with
 Python 3.13. Its JSON syntax is also YAML, so the standard-library tests can
 verify the workflow structure without an additional parser dependency. The
 workflow uses read-only contents permission, pinned action commits, and does
-not persist checkout credentials. The workflow definition has been tested
-locally, but its first hosted push/run has not been verified.
+not persist checkout credentials. The hosted
+[push run 41683738344](https://github.com/Tzeentchnet/N3_Blender/actions/runs/41683738344)
+on 3 November 2026 checked add-on commit
+`fd27105854501f2edd701c71f01a9578b78a53bd`. Both Python 3.13 jobs,
+`ubuntu-24.04` and `windows-2022`, concluded `success` and each ran 316 tests
+with `OK`. The run-artifacts API returned `total_count: 0`; the workflow has
+no upload or release step. That run checked 41 archive members; the subsequent
+42-member contract included `n3_blender/signals.py`. The current 45-member
+contract additionally includes the attachment preview modules and
+`n3_blender/signal_capture.py`. This historical run covers that commit only,
+not subsequent changes.
 
 Each fresh runner compiles Python, runs the complete synthetic unit suite,
 checks the manifest and local repository consistency, builds a disposable CI
@@ -64,24 +75,61 @@ not check recomp parity or the receipt schema; those require the separate
 pinned local checks. A successful CI run is not a private-corpus, Blender,
 staging, in-game, or release acceptance gate.
 
-## Recorded non-Blender checks
+## Recorded integration checks
 
-The `0.14.1` closeout used system Python 3.12.10 and Blender's bundled Python
+**Observed, latest local lane:** system Python 3.12.10 and Blender's bundled
+Python 3.13.13 each passed 456 synthetic tests without launching Blender.
+The source manifest currently checks 44 explicit paths and the implicit
+manifest, 45 archive files in total, with nine import registrations and zero
+exports. This integration lane began from clean base revisions add-on
+`fd27105854501f2edd701c71f01a9578b78a53bd` and recomp
+`bc062b2b7b148ae5f53cf14bfc69464f1ada2d37`. Current changes were validated
+on top and are not included in those hashes; neither hash is a release pin.
+Both readers validate route-v4 provenance; the recomp compares binary hashes
+while the add-on reports recorded-only provenance. Signal/quaternion loss and
+actor-generation correlation gates agree. Live actor-bound capture and ABI
+evidence remain open as described in
+[runtime animation evidence](RUNTIME-ANIMATION.md).
+
+The final integration validation immediately before this documentation-only
+follow-up built and source-checked an in-memory CI candidate: 45 files,
+248,538 bytes, SHA-256
+`87690f9889c2e61753a4cadb7508a0932738466ba2e388fedcc6481fcdd596cc`.
+It was not a Blender-built ZIP or release artifact. Since the README and
+evidence documents are shipped, the later documentation edits change the
+archive bytes; this hash identifies the verified pre-follow-up snapshot, not
+the current source or a future release. Recompute the candidate hash whenever
+shipped content changes.
+
+**Observed, Blender preview only:** Blender 5.2.2 synthetic source,
+Action-switch, detached-preview and save/reopen smoke passed. The private
+deformation runner measured six hash-selected pairs and 54 samples, passing
+the bone preview thresholds only; status remains `preview-regression-only`.
+No vertex thresholds were applied, metre and release approval were false, and
+its intentional exit code was `2`. Exact per-profile residuals and the
+reproduction command are in
+[the deformation matrix](ROADMAP.md#private-blender-preview-comparison).
+These runs did not build or isolated-install a `0.14.1` release ZIP.
+
+An earlier `0.14.1` closeout used system Python 3.12.10 and Blender's bundled Python
 3.13.13 executable, without launching Blender. Compilation and all 316
 synthetic unit tests passed under each interpreter; 158 focused corpus,
-deformation, root, attachment and evaluator tests passed. The manifest and
-standalone/cross-repository consistency checks passed for 41 archive members.
+deformation, root, attachment and evaluator tests passed. The then-current
+manifest and standalone/cross-repository consistency checks passed for 41
+archive members.
 The recomp's locked standard build passed all 50 native tests, including its
 three trace instrumentation tests. Its full available Python discovery passed
 112 tests; the focused mod/static-trace/trace-manifest/signal/contract suites
 passed 67 tests, and its contract checker passed. Scoped correctness lint
-passed in both repositories. These are local results, not hosted CI or Blender,
-visual, staging, or in-game approval.
+passed in both repositories. These are local results, separate from the
+hosted run, and not Blender, visual, staging, or in-game approval.
 
-The read-only reports below were checked against the selected owned corpus and
-existing captures. All repeated JSON outputs were byte-identical; only hashes,
-counts and classifications are recorded here. Their tools and snapshots are
-available in the source checkout, not the extension ZIP.
+The historical read-only reports below were checked against the selected
+owned corpus and then-existing captures. All repeated JSON outputs were
+byte-identical; only hashes, counts and classifications are recorded here.
+Their tools and snapshots are available in the source checkout, not the
+extension ZIP. The root comparison was rechecked twice on the integration
+changes with the same 90-byte hash and `match` status.
 
 | Check | Result | Stdout bytes / SHA-256 |
 | --- | --- | --- |
@@ -96,7 +144,8 @@ available in the source checkout, not the extension ZIP.
 The deformation and root snapshot file hashes are respectively
 `accbc98b166999672ea628dd0bb54c33acca51ab858ee380200240f37ec7e28f` and
 `9335eeecb6416167979dbfcf21bc1ed441ee466a4b696496e491ebf5822a090b`.
-The recomp's trace/route and provenance validator also reproduced the
+At that earlier checkpoint the recomp's trace/route and provenance validator
+also reproduced the
 30-target aggregate exactly in memory, SHA-256
 `9812d435178f029eb9179f2ff0e12314a8c20ee46a92b646e9ee95e2e5e46302`:
 36 candidate archives and 21 matching members, with no actor binding.
@@ -104,8 +153,12 @@ The source-only commands and thresholds are documented in
 [the deformation matrix](ROADMAP.md#a4-multi-character-deformation-validation),
 [root evidence](ROOT-MOTION.md), [attachment evidence](ATTACHMENT-EVIDENCE.md)
 and [runtime evidence](RUNTIME-ANIMATION.md); the signal command and source
-fingerprints are in the recomp's `docs/NATIVE-CODE.md`. None of the candidate
-matches proves a resolver-selected member, live actor or effect.
+fingerprints are in the recomp's `docs/NATIVE-CODE.md`. Those historical
+basename candidates did not prove a resolver-selected member, live actor or
+effect. Later trace-v3 observations matched one resolver-selected
+archive-content/member identity, but not a live actor or effect; both readers
+accept their older v4 route shape as unverified, without retroactive binary
+provenance.
 
 At the earlier foundation checkpoint on Windows, the complete synthetic suite
 passed 218 tests under Python 3.12.10 and 218 under Blender's bundled Python
@@ -194,11 +247,13 @@ attachment socket or transform.
 
 The original local comparison was run from the add-on checkout at HEAD
 `6d8f7b2d67de550da81e4dda23a7041817a1c450` against recomp HEAD
-`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`. Both checkouts included
-uncommitted integration changes, so these pins identify base commits only,
-not clean release provenance. The closeout recomp HEAD is
-`74897d56dfc9ed853a752a4ffd853040d63526a4`, also with uncommitted integration
-changes in both checkouts. Run the read-only check with the owned input:
+`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`. That comparison included
+integration changes beyond those cited base commits, not clean release
+provenance. The earlier closeout used recomp base
+`74897d56dfc9ed853a752a4ffd853040d63526a4` with additional integration
+changes. The later clean base revisions and validation on top are recorded
+above. Run the
+read-only check with the owned input:
 
 ```powershell
 $OwnedCorpus = '<owned-packed-resource-root>'
@@ -266,15 +321,16 @@ in-game behavior. Neither the snapshot nor this command is included in the ZIP.
 
 Run these commands in order on the local Windows development machine, only
 after selecting and recording the exact recomp pin and verifying version
-uniqueness. Replace the pin placeholder; the checks intentionally fail while
-it remains a placeholder. Each block continues in the same PowerShell
-session. Do not execute Blender during a packaging-only CI run.
+uniqueness. Replace the angle-bracketed paths and recomp pin in step 1 with
+local values, keeping the quotes; the checks intentionally fail if the pin
+remains a placeholder. Run the later blocks in the same PowerShell session.
+Do not execute Blender during a packaging-only CI run.
 
 ### 1. Identify clean, pinned inputs
 
 ```powershell
-Set-Location '<addon-source-checkout>'
 $ErrorActionPreference = 'Stop'
+Set-Location '<addon-source-checkout>'
 $Blender = '<Blender-5.2.2-executable>'
 $BundledPython = '<Blender-5.2.2-bundled-python>'
 $Recomp = '<recomp-checkout>'
@@ -310,9 +366,12 @@ if (Test-Path -LiteralPath $Candidate) {
 Write-Host "Source=$SourceCommit Recomp=$RecompCommit Version=$Version"
 ```
 
-Expected: two clean checkouts, matching full recomp pin, a previously unused
-version, and no existing release ZIP or hash record. Also check the independent
-local release history for deleted or otherwise completed versions.
+Expected: no error and `Source=<40-hex source commit> Recomp=<40-hex pin> Version=0.14.1`
+on one line for the current candidate. Both checkouts must be clean, the full
+recomp pin must match, and no candidate ZIP, release ZIP, or hash record may
+already exist at the selected paths. Also check the independent local release
+history for deleted or otherwise completed versions; this manual uniqueness
+check is not performed by the commands.
 
 ### 2. Run the required corpus gate
 
@@ -359,34 +418,82 @@ python -B tools\check_extension_archive.py $Candidate
 Assert-NativeSuccess 'CI candidate archive check'
 ```
 
-Expected: all synthetic tests pass; the manifest reports the complete file
-count including its implicit file; the candidate build and check report
-success and its SHA-256. No unexpected member, link, encrypted file, CRC
-failure, or byte mismatch is acceptable. The candidate must remain local.
+Expected: compilation is silent on success and each test run ends with
+`Ran <suite count> tests in <seconds>s` and `OK` (316 tests at the recorded
+hosted commit; 456 per interpreter in the latest local lane; the count can
+change with the suite). For the current manifest:
 
-### 4. Blender source/save-reopen, ZIP build, and isolated install
+- `Manifest OK: n3_asset_tools 0.14.1; 45 archive files including the implicit manifest`
+- `OK: add-on links, version, read-only claims, and nine import registrations`
+  and `OK: recomp baseline parity and authoritative receipt schema`
+- `CI candidate OK (not a release): <local candidate path>; SHA-256 <hash>`
+- `Archive OK: 45 files match the source; SHA-256 <same candidate hash>`
+
+The paths and hashes are produced locally, not literal output placeholders.
+No unexpected member, link, encrypted file, CRC failure, or byte mismatch is
+acceptable. The candidate must remain local.
+
+### 4. Blender source/save-reopen, ZIP build, archive check, and isolated install
+
+These commands use the variables established in step 1. Run each block in
+order in the same PowerShell session; stop on any error. The wrapper rejects
+any Blender other than 5.2.2, supplies `--background --factory-startup
+--python-exit-code 1`, clears Python overrides, and puts all Blender user
+resources, extensions, and scratch files in an isolated profile under ignored
+`dist/`. It removes only the profile it created. Each wrapper command reports
+`Manifest OK: n3_asset_tools 0.14.1; 45 archive files including the implicit manifest`
+and `Using Blender 5.2.2 with an isolated profile`, in addition to its
+step-specific markers below.
+
+#### Source smoke and save/reopen
 
 ```powershell
 & .\tools\test_blender.ps1 -BlenderPath $Blender
+```
+
+Expected: no error, `Using Blender 5.2.2 with an isolated profile`,
+`N3 operator contract passed: 9 imports, 0 exports`,
+`N3 Blender smoke test passed`, and `N3 source and save/reopen gate passed`.
+This checks the synthetic source import and save/reopen regression.
+
+#### Blender ZIP build
+
+```powershell
 & .\tools\test_blender.ps1 -BlenderPath $Blender -BuildArchive
-& .\tools\test_blender.ps1 -BlenderPath $Blender -ArchivePath $ReleaseZip
+```
+
+Expected: no error, `Archive OK: 45 files match the source; SHA-256 <release hash>`,
+and `Blender ZIP build and source/archive check passed: <local release ZIP path>`.
+The wrapper refuses to overwrite an existing versioned ZIP.
+
+#### Explicit archive check
+
+```powershell
 python -B tools\check_extension_archive.py $ReleaseZip
 Assert-NativeSuccess 'Final release archive check'
 ```
 
-The wrapper rejects any Blender other than 5.2.2, supplies `--background
---factory-startup --python-exit-code 1`, clears Python overrides, and puts all
-Blender user resources, extensions, and scratch files in an isolated profile
-under ignored `dist/`. It removes only the profile it created. The first command
-checks exactly eight N3 import operators and zero N3 exports, then runs the
-synthetic source import and save/reopen regression. The second runs Blender's
-extension build without overwriting an existing versioned ZIP, then validates
-the ZIP against source. The third validates that ZIP, installs and enables it
-into a new isolated local repository, verifies installed bytes and module paths,
-checks the same operator contract, and imports/saves/reopens a synthetic model.
+Expected: exit `0` and `Archive OK: 45 files match the source; SHA-256 <same release hash>`.
+
+#### Isolated install and save/reopen
+
+```powershell
+& .\tools\test_blender.ps1 -BlenderPath $Blender -ArchivePath $ReleaseZip
+```
+
+Expected: no error; the initial archive check reports the same 45 files and
+release hash; `N3 operator contract passed: 9 imports, 0 exports` appears
+twice; and the final marker is
+`N3 isolated ZIP install, synthetic import, and save/reopen gate passed`.
+The wrapper installs and enables the ZIP in a new isolated local repository,
+verifies installed bytes and module paths, and imports/saves/reopens a
+synthetic model.
+
 Every command must complete successfully; a CI-candidate result or running
-Blender's bundled Python executable without Blender is not a substitute.
-All three Blender 5.2.2 commands above remain unexecuted for `0.14.1`.
+Blender's bundled Python executable without Blender is not a substitute. All
+three commands must be rerun as the release sequence on clean pinned inputs.
+The synthetic source smoke passed on the integration changes; no
+`0.14.1` Blender-built release ZIP or isolated install is claimed.
 
 ### 5. Recheck inputs and record SHA-256
 

@@ -3,14 +3,13 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import os
-from pathlib import Path
 import re
 import runpy
 import sys
 import zipfile
+from pathlib import Path
 
 import bpy
-
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 EXPECTED_IMPORTS = frozenset(
@@ -23,6 +22,7 @@ EXPECTED_IMPORTS = frozenset(
         "import_scene.n3_level_package",
         "import_scene.n3_navigation_package",
         "import_scene.n3_camera_package",
+        "import_scene.n3_detached_attachment",
     }
 )
 
@@ -90,11 +90,11 @@ def registered_n3_operators() -> set[str]:
 def check_operators(registration: object, baseline: set[str]) -> None:
     classes = registration._CLASSES
     declared = [cls.bl_idname for cls in classes]
-    require(len(declared) == 8 and set(declared) == EXPECTED_IMPORTS, f"unexpected operator classes: {declared!r}")
+    require(len(declared) == 9 and set(declared) == EXPECTED_IMPORTS, f"unexpected operator classes: {declared!r}")
     actual = registered_operators()
     require(
         actual - baseline == EXPECTED_IMPORTS and baseline <= actual,
-        f"expected eight new imports and zero exports; "
+        f"expected nine new imports and zero exports; "
         f"added={sorted(actual - baseline)!r}, removed={sorted(baseline - actual)!r}",
     )
     require(registered_n3_operators() == EXPECTED_IMPORTS, "unexpected registered N3 operators")
@@ -104,7 +104,7 @@ def check_operators(registration: object, baseline: set[str]) -> None:
             getattr(getattr(bpy.ops, namespace), name).get_rna_type() is not None,
             f"operator is not registered: {identifier}",
         )
-    print("N3 operator contract passed: 8 imports, 0 exports")
+    print("N3 operator contract passed: 9 imports, 0 exports")
 
 
 def require_no_n3_operators() -> None:
@@ -129,6 +129,14 @@ def test_source() -> None:
     require_no_n3_operators()
     require(registered_operators() == baseline, "source unregister changed unrelated operators")
     runpy.run_path(str(PROJECT_ROOT / "tests" / "blender_smoke.py"), run_name="__main__")
+    runpy.run_path(
+        str(PROJECT_ROOT / "tests" / "blender_attachment_smoke.py"),
+        run_name="__main__",
+    )
+    runpy.run_path(
+        str(PROJECT_ROOT / "tests" / "blender_deformation_matrix_smoke.py"),
+        run_name="__main__",
+    )
     require_no_n3_operators()
     print("N3 source and save/reopen gate passed")
 

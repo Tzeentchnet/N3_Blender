@@ -25,7 +25,11 @@ from .blender_import import (
     _create_mesh_object,
     create_texture_image,
 )
-from .character import CharacterAsset, load_character_asset
+from .character import (
+    CharacterAsset,
+    load_character_asset,
+    resolve_palette_bone_names,
+)
 from .errors import N3FormatError
 from .model import MaterialRecord
 from .package import PackageEntry
@@ -430,9 +434,13 @@ def _add_skinning(
     record,
     armature: bpy.types.Object,
 ) -> None:
+    group_names = resolve_palette_bone_names(
+        record.bone_palette,
+        (bone.name for bone in armature.data.bones),
+    )
     groups = tuple(
         obj.vertex_groups.new(name=name)
-        for name in record.bone_palette
+        for name in group_names
     )
     for vertex_index, influence in enumerate(record.skin_influences):
         for palette_index, weight in zip(

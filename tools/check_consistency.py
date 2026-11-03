@@ -27,6 +27,7 @@ IMPORT_OPERATORS = (
     "import_scene.n3_level_package",
     "import_scene.n3_navigation_package",
     "import_scene.n3_camera_package",
+    "import_scene.n3_detached_attachment",
 )
 MARKER_NAME = "n3-blender-baseline"
 SCHEMA_PATH = "docs/schemas/n3-blender-export-v1.schema.json"
@@ -671,7 +672,7 @@ def check_operator_table(text: str, context: str) -> None:
         ids.append(operator.group(1))
         index += 1
     if Counter(ids) != Counter(IMPORT_OPERATORS):
-        raise ConsistencyError(f"{context}: operator table must list the eight import IDs exactly once")
+        raise ConsistencyError(f"{context}: operator table must list the nine import IDs exactly once")
 
 
 def _require(pattern: str, value: str, message: str) -> None:
@@ -918,7 +919,7 @@ def _operator_ids(module: ast.Module, context: str) -> tuple[dict[str, str], ast
     if any(value.split(".", 1)[0].lower().startswith("export") for value in operators.values()):
         raise ConsistencyError(f"{context}: registered export operators are forbidden")
     if Counter(operators.values()) != Counter(IMPORT_OPERATORS):
-        raise ConsistencyError(f"{context}: registered operator IDs must be the exact eight imports")
+        raise ConsistencyError(f"{context}: registered operator IDs must be the exact nine imports")
     return operators, assignment.targets[0]
 
 
@@ -1136,7 +1137,7 @@ def main(argv: list[str] | None = None) -> int:
     except ConsistencyError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
-    print("OK: add-on links, version, read-only claims, and eight import registrations")
+    print("OK: add-on links, version, read-only claims, and nine import registrations")
     if args.recomp_root:
         print("OK: recomp baseline parity and authoritative receipt schema")
     else:

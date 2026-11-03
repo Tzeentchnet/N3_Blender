@@ -85,7 +85,7 @@ def synthetic_marker(schema: dict) -> dict:
         "addon_version": "1.2.3",
         "blender_minimum": "5.2.0",
         "read_only": True,
-        "import_operator_count": 8,
+        "import_operator_count": len(checks.IMPORT_OPERATORS),
         "import_operators": list(checks.IMPORT_OPERATORS),
         "package_members": "in-memory",
         "redistributable_fixtures": "synthetic",
@@ -110,7 +110,7 @@ def operator_table() -> str:
 
 
 def registration_source() -> str:
-    classes = [f"N3_OT_import_{index}" for index in range(8)]
+    classes = [f"N3_OT_import_{index}" for index in range(len(checks.IMPORT_OPERATORS))]
     source = ["import bpy", ""]
     for name, operator in zip(classes, checks.IMPORT_OPERATORS):
         source.extend((f"class {name}(bpy.types.Operator):", f"    bl_idname = {operator!r}", ""))
@@ -494,8 +494,8 @@ class RegistrationTests(unittest.TestCase):
 
     def test_operator_and_menu_drift_are_detected(self) -> None:
         mutations = (
-            (self.source.replace("import_scene.n3_bm", "import_scene.n3_wrong"), "exact eight"),
-            (self.source.replace("    N3_OT_import_0,\n", ""), "exact eight"),
+            (self.source.replace("import_scene.n3_bm", "import_scene.n3_wrong"), "exact nine"),
+            (self.source.replace("    N3_OT_import_0,\n", ""), "exact nine"),
             (self.source.replace("    N3_OT_import_0,\n", "    N3_OT_import_0,\n    N3_OT_import_0,\n"), "duplicate registered"),
             (self.source.replace("self.layout.operator(N3_OT_import_1.bl_idname", "self.layout.operator(N3_OT_import_0.bl_idname"), "exactly once"),
             (self.source.replace("self.layout.operator(N3_OT_import_1.bl_idname", "self.layout.operator('import_scene.n3_wrong'"), "exactly once"),

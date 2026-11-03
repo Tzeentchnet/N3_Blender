@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import struct
 import zlib
 
@@ -478,6 +479,7 @@ def make_record(
     bone_palette: tuple[str, ...] | None = None,
     bone_indices: list[tuple[int, ...]] | None = None,
     bone_weights: list[tuple[float, ...]] | None = None,
+    transform: tuple[tuple[float, float, float, float], ...] | None = None,
 ) -> bytes:
     primitive_count = len(indices) // 3 if topology == 3 else len(indices)
     header = bytearray(header_size)
@@ -493,23 +495,22 @@ def make_record(
         primitive_count,
     )
     if header_size >= 0xA0:
-        struct.pack_into(
-            ">12f",
-            header,
-            0x70,
-            1.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            1.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            1.0,
-            0.0,
+        rows = (
+            transform
+            if transform is not None
+            else (
+                (1.0, 0.0, 0.0, 0.0),
+                (0.0, 1.0, 0.0, 0.0),
+                (0.0, 0.0, 1.0, 0.0),
+            )
         )
+        if len(rows) != 3 or any(len(row) != 4 for row in rows):
+            raise ValueError("Synthetic record transform must be 3 by 4")
+        struct.pack_into(
+            ">12f", header, 0x70, *(value for row in rows for value in row)
+        )
+    elif transform is not None:
+        raise ValueError("Synthetic compact records cannot store a transform")
     normals = [(0.0, 0.0, 1.0)] * len(positions)
     uvs = [
         (float(index & 1), float((index >> 1) & 1))
@@ -871,6 +872,293 @@ def make_ba(
             for frame in scale_frames:
                 data += struct.pack(">I3f", frame, 1.0, 1.0, 1.0)
     return bytes(data)
+
+
+def make_deformation_ba() -> bytes:
+    """Four synthetic bones with nonidentity binds and three distinct clips."""
+    half = math.sqrt(0.5)
+    sine = math.sin(3 * math.pi / 8)
+    cosine = math.cos(3 * math.pi / 8)
+    identity_rotation = (0.0, 0.0, 0.0, 1.0)
+    root_rotation = (0.0, 0.0, half, half)
+    arm_rotation = (-half, 0.0, 0.0, half)
+    hand_rotation = (0.0, half, 0.0, half)
+    side_rotation = (0.0, 0.0, -half, half)
+    unit_scale = (1.0, 1.0, 1.0)
+    bones = (
+        (
+            "B_ROOT",
+            "",
+            None,
+            ((0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (12, -8, 4, 1)),
+            root_rotation,
+        ),
+        (
+            "B_ARM",
+            "b_root",
+            0,
+            ((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 5, 1, 1)),
+            arm_rotation,
+        ),
+        (
+            "B_HAND",
+            "b_Arm",
+            1,
+            ((0, 0, -1, 0), (0, 1, 0, 0), (1, 0, 0, 0), (1, 0, 3, 1)),
+            hand_rotation,
+        ),
+        (
+            "B_SIDE",
+            "B_root",
+            0,
+            ((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (-4, 1, 2, 1)),
+            side_rotation,
+        ),
+    )
+    tracks = (
+        (
+            (
+                (
+                    (0, (12, -8, 4)),
+                    (2, (14, -6, 5)),
+                    (2, (15, -7, 6)),
+                    (4, (19, -3, 8)),
+                ),
+                (
+                    (0, root_rotation),
+                    (2, (0, 0, 1, 0)),
+                    (2, (0, 0, sine, cosine)),
+                    (4, (0, 0, 1, 0)),
+                ),
+                (
+                    (0, unit_scale),
+                    (2, (0.9, 0.9, 0.9)),
+                    (2, (1.2, 1.2, 1.2)),
+                    (4, (1.5, 1.5, 1.5)),
+                ),
+            ),
+            (
+                (),
+                ((1, identity_rotation), (4, (0, half, 0, half))),
+                (),
+            ),
+            (
+                ((1, (10, -5, 3)), (4, (6, -2, 7))),
+                (),
+                ((0, (0.8, 0.8, 0.8)), (4, (1.1, 1.1, 1.1))),
+            ),
+        ),
+        (
+            (
+                (),
+                ((0, arm_rotation), (4, identity_rotation)),
+                (),
+            ),
+            (
+                ((0, (0, 5, 1)), (4, (2, 8, 2))),
+                (),
+                ((0, unit_scale), (4, (1.1, 1.1, 1.1))),
+            ),
+            ((), (), ()),
+        ),
+        (
+            (
+                (),
+                (),
+                ((0, unit_scale), (4, (1.3, 0.7, 1.1))),
+            ),
+            (
+                ((0, (1, 0, 3)), (4, (-1, 2, 4))),
+                ((0, hand_rotation), (4, identity_rotation)),
+                (),
+            ),
+            ((), (), ()),
+        ),
+        (
+            (
+                ((0, (-4, 1, 2)), (4, (-2, 3, 1))),
+                (),
+                (),
+            ),
+            (
+                (),
+                ((0, side_rotation), (4, identity_rotation)),
+                ((0, unit_scale), (4, (0.8, 0.8, 0.8))),
+            ),
+            ((), (), ()),
+        ),
+    )
+
+    def fixed_name(value: str) -> bytes:
+        encoded = value.encode("ascii") + b"\0"
+        return encoded + bytes(255 - len(encoded))
+
+    def multiply(left, right):
+        return tuple(
+            tuple(
+                sum(left[row][k] * right[k][column] for k in range(4))
+                for column in range(4)
+            )
+            for row in range(4)
+        )
+
+    def inverse_rigid(matrix):
+        rotation = tuple(
+            tuple(matrix[column][row] for column in range(3))
+            for row in range(3)
+        )
+        translation = tuple(
+            -sum(matrix[3][k] * rotation[k][column] for k in range(3))
+            for column in range(3)
+        )
+        return tuple((*row, 0.0) for row in rotation) + ((*translation, 1.0),)
+
+    frame_counts = (5, 5, 5)
+    data = bytearray(
+        struct.pack(">6I3I", 0x18, 0x244D, 0x0C, 3, 4, 2, *frame_counts)
+    )
+    global_binds = []
+    for bone, bone_tracks in zip(bones, tracks, strict=True):
+        name, parent_name, parent_index, local_bind, default_rotation = bone
+        global_bind = (
+            local_bind
+            if parent_index is None
+            else multiply(local_bind, global_binds[parent_index])
+        )
+        global_binds.append(global_bind)
+        data += fixed_name(name) + fixed_name(parent_name)
+        data += struct.pack(
+            ">16f",
+            *(value for row in inverse_rigid(global_bind) for value in row),
+        )
+        metadata = (
+            *(value for row in local_bind for value in row),
+            *local_bind[3][:3],
+            *default_rotation,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            *unit_scale,
+        )
+        data += struct.pack(">30f", *metadata)
+        for translation_keys, rotation_keys, scale_keys in bone_tracks:
+            data += struct.pack(">I", 2)
+            for components, keys in (
+                (3, translation_keys),
+                (4, rotation_keys),
+                (3, scale_keys),
+            ):
+                data += struct.pack(">I", len(keys))
+                for frame, value in keys:
+                    data += struct.pack(f">I{components}f", frame, *value)
+    return bytes(data)
+
+
+def make_deformation_packages() -> tuple[bytes, bytes]:
+    """Three synthetic character candidates referencing the same BA member."""
+    transforms = (
+        (
+            (0.0, -1.5, 0.0, 32.0),
+            (2.0, 0.0, 0.0, -11.0),
+            (0.0, 0.0, 0.75, 9.0),
+        ),
+        (
+            (-1.0, 0.0, 0.0, -20.0),
+            (0.0, 0.0, -0.8, 25.0),
+            (0.0, -1.2, 0.0, 5.0),
+        ),
+    )
+    palettes = (
+        ("B_SIDE", "B_HAND", "B_ROOT", "B_ARM"),
+        ("B_ARM", "B_ROOT", "B_SIDE", "B_HAND"),
+    )
+    indices = (
+        (
+            (2, 65535, 65535, 65535),
+            (3, 1, 65535, 65535),
+            (0, 1, 2, 65535),
+            (3, 2, 1, 0),
+        ),
+        (
+            (1, 65535, 65535, 65535),
+            (3, 0, 65535, 65535),
+            (2, 0, 1, 65535),
+            (0, 1, 2, 3),
+        ),
+    )
+    weights = (
+        (1.0, 0.0, 0.0, 0.0),
+        (0.75, 0.25, 0.0, 0.0),
+        (0.5, 0.25, 0.25, 0.0),
+        (0.125, 0.25, 0.375, 0.25),
+    )
+    variants = {
+        "B_ROOT": "b_root",
+        "B_ARM": "b_Arm",
+        "B_HAND": "B_hand",
+        "B_SIDE": "b_side",
+    }
+    entries = [("CAST.Ba", make_deformation_ba())]
+    for number in (1, 2, 3):
+        choice = 1 if number == 2 else 0
+        transform = transforms[choice]
+        palette = palettes[choice]
+        if number == 3:
+            palette = tuple(variants[name] for name in palette)
+        positions = [
+            (float(number), 0.0, 0.0),
+            (8.0 + number, 0.0, 1.0),
+            (0.0, 7.0 + number, 2.0),
+            (5.0, 8.0, 3.0 + number),
+        ]
+        weighted = make_record(
+            name=f"Cast{number} Weighted",
+            positions=positions,
+            indices=[0, 1, 2, 2, 1, 3],
+            texture="fixture.dds",
+            bone_palette=palette,
+            bone_indices=list(indices[choice]),
+            bone_weights=list(weights),
+            transform=transform,
+        )
+        second_palette = ("B_ARM", "B_ROOT") if choice else ("B_HAND",)
+        if number == 3:
+            second_palette = tuple(variants[name] for name in second_palette)
+        second = make_record(
+            name=f"Cast{number} Secondary",
+            positions=[
+                (0.0, 1.0, 0.0),
+                (3.0, 1.0, 1.0),
+                (0.0, 4.0, 2.0),
+            ],
+            indices=[0, 1, 2],
+            texture="fixture.dds",
+            bone_palette=second_palette,
+            bone_indices=(
+                [(0, 1), (1, 0), (0, 1)] if choice else [(0,)] * 3
+            ),
+            bone_weights=(
+                [(0.25, 0.75), (0.5, 0.5), (1.0, 0.0)] if choice else None
+            ),
+            transform=transform,
+        )
+        entries.extend(
+            (
+                (f"cAsT{number}.BM", make_bm([weighted, second], marker=2)),
+                (
+                    f"Cast{number}.SKIN",
+                    make_skin(
+                        model=f"cast{number}.bm",
+                        material_passes=(("Diffuse.fx", ("Fixture.DDS",)),) * 2,
+                    ),
+                ),
+            )
+        )
+    return (
+        make_pak(tuple(entries)),
+        make_pak((("fIXTURE.36t", make_36t_raw()),)),
+    )
 
 
 def make_36t() -> bytes:

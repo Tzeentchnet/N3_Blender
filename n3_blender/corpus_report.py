@@ -1,7 +1,8 @@
-"""Aggregate-only, read-only character corpus reporting.
+"""Read-only character corpus reporting and attachment occurrence inventory.
 
-The report deliberately contains no package, member, or bone names.  Payload
-hashes are used only inside domain-separated multiset fingerprints.
+The aggregate report contains no package, member, or bone names; its payload
+hashes appear only inside domain-separated multiset fingerprints. The separate
+attachment inventory exposes redacted occurrence locators and name hashes.
 Unexpected failures are classified without publishing their exception text.
 """
 
@@ -24,6 +25,14 @@ from .animation import (
     CHARACTER_HIERARCHY_PROFILE,
     CharacterAnimation,
     parse_character_ba,
+)
+from .attachment_graph import (
+    ArchiveIdentity,
+    AttachmentGraph,
+    archive_locator,
+    build_attachment_graph,
+    fingerprint_text,
+    inventory_attachment_graph,
 )
 from .character import (
     CHARACTER_PROFILE,
@@ -54,6 +63,8 @@ REPORT_SCHEMA = "n3.character-corpus-report"
 SNAPSHOT_SCHEMA = "n3.character-corpus-snapshot"
 COMPARISON_SCHEMA = "n3.character-corpus-comparison"
 SCHEMA_VERSION = 1
+ATTACHMENT_INVENTORY_SCHEMA = "n3.attachment-occurrence-inventory"
+ATTACHMENT_INVENTORY_VERSION = 1
 
 DESCRIPTOR_STATUSES = (
     "candidate",
@@ -580,6 +591,194 @@ def _explicit_pairs(
         counts["texture_archives"] += 1
         discovery["attachment_selection"]["explicit"] += 1
     return pairs
+
+
+def _discover_pairs(
+    root: Path,
+    discovery: dict[str, Any],
+    selections: Iterable[tuple[str | Path, str | Path]],
+) -> tuple[list[tuple[Path, Path]], list[tuple[Path, Path]]]:
+    try:
+        info = root.lstat()
+        if _root_has_link(root):
+            discovery["skipped_links"] += 1
+            return [], []
+        if not stat.S_ISDIR(info.st_mode):
+            discovery["scan_errors"] += 1
+            return [], []
+        character_pairs, attachment_pairs, reserved = _scan(root, discovery)
+        attachment_pairs.extend(
+            _explicit_pairs(root, selections, attachment_pairs, reserved, discovery)
+        )
+        return character_pairs, attachment_pairs
+    except OSError:
+        discovery["scan_errors"] += 1
+        return [], []
+
+
+def _attachment_pair_kind(paths: tuple[Path, Path]) -> str:
+    name = paths[0].name.casefold()
+    if name == "res_weapons.pak":
+        return "weapon"
+    if name in {"res_accessories.pak", "res_accessory.pak"}:
+        return "accessory"
+    return "explicit"
+
+
+def _build_attachment_inventory(
+    root: Path,
+    discovery: dict[str, Any],
+    character_pairs: list[tuple[Path, Path]],
+    attachment_pairs: list[tuple[Path, Path]],
+    *,
+    loaded_pairs: dict[
+        tuple[Path, Path], tuple[PackageFile, PackageFile, AttachmentGraph]
+    ]
+    | None = None,
+) -> dict[str, Any]:
+    """Classify selected pairs while retaining failed and unpaired scope limits."""
+    pairs = []
+    failures = []
+    selected = [
+        *(("character", paths) for paths in character_pairs),
+        *((_attachment_pair_kind(paths), paths) for paths in attachment_pairs),
+    ]
+    for category, paths in selected:
+        relative_paths = tuple(path.relative_to(root).as_posix() for path in paths)
+        failure = {
+            "category": category,
+            "resource_path_sha256": fingerprint_text(relative_paths[0]),
+            "texture_path_sha256": fingerprint_text(relative_paths[1]),
+            "resource_archive": None,
+            "texture_archive": None,
+            "state": None,
+        }
+        cached = loaded_pairs.get(paths) if loaded_pairs else None
+        if cached is None:
+            packages = []
+            for role, path, relative in zip(
+                ("resource", "texture"), paths, relative_paths, strict=True
+            ):
+                try:
+                    package = _read_package(root, path)
+                    failure[f"{role}_archive"] = archive_locator(
+                        ArchiveIdentity(relative, package.source_sha256)
+                    )
+                    packages.append(package)
+                except N3FormatError:
+                    failure["state"] = f"{role}-format"
+                except OSError:
+                    failure["state"] = f"{role}-io"
+                except ValueError:
+                    failure["state"] = f"{role}-unsupported"
+                except Exception:  # noqa: BLE001
+                    failure["state"] = f"{role}-unclassified"
+                if failure["state"] is not None:
+                    failures.append(failure)
+                    break
+            if failure["state"] is not None:
+                continue
+            resource, texture = packages
+            try:
+                graph = build_attachment_graph(
+                    resource,
+                    texture,
+                    resource_path=relative_paths[0],
+                    texture_path=relative_paths[1],
+                )
+            except ValueError:
+                failure["state"] = "inventory-unsupported"
+                failures.append(failure)
+                continue
+            except Exception:  # noqa: BLE001
+                failure["state"] = "inventory-unclassified"
+                failures.append(failure)
+                continue
+        else:
+            resource, texture, graph = cached
+        try:
+            resource_archive = ArchiveIdentity(
+                relative_paths[0], resource.source_sha256
+            )
+            texture_archive = ArchiveIdentity(relative_paths[1], texture.source_sha256)
+            failure["resource_archive"] = archive_locator(resource_archive)
+            failure["texture_archive"] = archive_locator(texture_archive)
+            pair = inventory_attachment_graph(
+                graph,
+                resource_archive,
+                texture_archive,
+            )
+        except ValueError:
+            failure["state"] = "inventory-unsupported"
+            failures.append(failure)
+            continue
+        except Exception:  # noqa: BLE001
+            failure["state"] = "inventory-unclassified"
+            failures.append(failure)
+            continue
+        pairs.append({"category": category, **pair})
+
+    incomplete_discovery = any(
+        discovery[name][field]
+        for name in ("character", "attachments")
+        for field in ("missing_resource", "missing_texture", "ambiguous")
+    ) or any(
+        discovery[field]
+        for field in ("skipped_links", "scan_errors", "invalid_selections")
+    )
+    lookup_errors = sum(
+        dependency["state"] == "error"
+        for pair in pairs
+        for dependency in pair["dependencies"]
+    )
+    return {
+        "schema": ATTACHMENT_INVENTORY_SCHEMA,
+        "version": ATTACHMENT_INVENTORY_VERSION,
+        "complete": (
+            bool(character_pairs)
+            and not incomplete_discovery
+            and not failures
+            and not lookup_errors
+        ),
+        "complete_scope": "selected-paired-archive-discovery-and-classification-only",
+        "scope": {
+            "character": copy.deepcopy(discovery["character"]),
+            "attachments": copy.deepcopy(discovery["attachments"]),
+            "attachment_selection": copy.deepcopy(discovery["attachment_selection"]),
+            "directories": discovery["directories"],
+            "skipped_links": discovery["skipped_links"],
+            "scan_errors": discovery["scan_errors"],
+            "invalid_selections": discovery["invalid_selections"],
+            "dependency_lookup_errors": lookup_errors,
+            "unpaired_archives_inventoried": False,
+            "failed_pairs_inventoried": False,
+            "other_archives_inventoried": False,
+            "initialization_tables_inventoried": False,
+            "global_absence_established": False,
+        },
+        "pairs": sorted(pairs, key=_canonical),
+        "pair_failures": sorted(failures, key=_canonical),
+    }
+
+
+def build_attachment_inventory(
+    root: str | Path,
+    *,
+    attachment_pairs: Iterable[tuple[str | Path, str | Path]] = (),
+) -> dict[str, Any]:
+    """Inventory selected paired archives independently of aggregate snapshots.
+
+    Completeness is limited to discovery and classification of those selections;
+    unsupported members and unpaired or other archives are not evidence of absence.
+    """
+    root_path = Path(os.path.abspath(root))
+    discovery = _empty_report()["discovery"]
+    character_pairs, attachment_files = _discover_pairs(
+        root_path, discovery, attachment_pairs
+    )
+    return _build_attachment_inventory(
+        root_path, discovery, character_pairs, attachment_files
+    )
 
 
 def _add_stats(target: dict[str, Any], source: dict[str, Any], times: int = 1) -> None:
@@ -1221,33 +1420,9 @@ def build_report(
     """Scan selected archives without extracting members or exposing names."""
     report = _empty_report()
     root_path = Path(os.path.abspath(root))
-    try:
-        info = root_path.lstat()
-        if _root_has_link(root_path):
-            report["discovery"]["skipped_links"] += 1
-            character_pairs: list[tuple[Path, Path]] = []
-            attachment_files: list[tuple[Path, Path]] = []
-        elif not stat.S_ISDIR(info.st_mode):
-            report["discovery"]["scan_errors"] += 1
-            character_pairs = []
-            attachment_files = []
-        else:
-            character_pairs, attachment_files, reserved = _scan(
-                root_path, report["discovery"]
-            )
-            attachment_files.extend(
-                _explicit_pairs(
-                    root_path,
-                    attachment_pairs,
-                    attachment_files,
-                    reserved,
-                    report["discovery"],
-                )
-            )
-    except OSError:
-        report["discovery"]["scan_errors"] += 1
-        character_pairs = []
-        attachment_files = []
+    character_pairs, attachment_files = _discover_pairs(
+        root_path, report["discovery"], attachment_pairs
+    )
     builder = _ReportBuilder(report)
     for pair in character_pairs:
         builder.add_character_pair(root_path, pair)

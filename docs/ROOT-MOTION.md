@@ -10,13 +10,16 @@ hierarchy profile. It does not interpret bone names, identify a locomotion
 axis, assign clip names, or classify a motion as gameplay movement. A
 parentless source bone is not by itself proof of a runtime actor root.
 
-**Observed, bounded runtime:** existing instrumentation records controller,
-queue and evaluation metadata and counts validated pose-output spans. It
-explicitly does **not** read pose matrices. A resource-scoped capture does
+**Observed, bounded runtime:** instrumentation records controller, queue and
+evaluation metadata and counts validated pose-output spans. It does **not**
+record actor/root/child pose matrices. Later opt-in quaternion-helper samples
+do not supply those synchronized transforms. A resource-scoped capture does
 not bind an actor. The captures therefore cannot distinguish consumption,
 removal, accumulation, or reset, even when source key tracks move. No
-root-motion extraction, Blender run, save/reopen, visual check, in-game
-acceptance, native writer, or mod-staging claim follows from this report.
+root-motion extraction, root-motion save/reopen comparison, visual check,
+in-game acceptance, native writer, or mod-staging claim follows from this
+report. The separate private Blender deformation preview is not a root-motion
+consumption test.
 
 **Hypothesis:** the matrix models below are transparent algebraic test cases,
 not inferred engine behavior. All comparisons retain separate actor,
@@ -45,7 +48,13 @@ Recheck it against the authorized, locally owned extraction:
 python -B tools\root_motion_report.py '<owned-corpus-root>' --check docs\snapshots\root-motion-v1.json
 ```
 
-The expected comparison status is `match`. Without `--check`, the tool
+In the integration validation on top of the base revisions, two comparisons were
+byte-identical: 90 bytes, SHA-256
+`cd702e8b3325f8237632b57b1daadbce9537ea2c278acbb803febc428a14409e`,
+with schema `n3.root-motion-snapshot-comparison`, version 1 and status
+`match`. The snapshot and occurrence-multiset hashes above remain unchanged;
+all 67 unique payloads and 685 occurrences retain the classifications below.
+Without `--check`, the tool
 emits the complete deterministic aggregate on standard output. The report
 does not write or modify the extraction. Its discovery and completeness
 status cover the selected character package pairs and strict animation
@@ -214,7 +223,27 @@ behavior, not engine behavior:
 
 ## Available runtime evidence
 
-The retained instrumentation has fixed arrays of at most 256 controller and
+**Observed, later trace-v3:** the 30/40/60 resource runs resolved the same
+decompressed archive content, generation 4, slot 3, member index 5 and
+animation hash `5013c53b8444eb666a9dd239acd00fd5e844f9d3eb6f38036d43e35277b308a5`.
+This improves the earlier basename-only resource candidate but does not bind
+an actor or a unique runtime mount-path occurrence. All three stopped
+`identity_changed` and had bounded event/sample losses. Their historical
+route-v4 records lack capture-time provenance and are accepted by both readers
+only as unverified. Current v4 provenance is validated by both readers; the
+recomp compares binary hashes while the add-on reports recorded-only provenance
+without host paths. Probe losses and actor-generation mismatches gate
+correlation in both.
+See [runtime animation evidence](RUNTIME-ANIMATION.md) for exact identities,
+counts, hashes, and the remaining live-capture/ABI gate.
+
+The later root summary has SHA-256
+`1925e6b8a57dca8d06b0a91b8daa1787c5a59303832317d6093826cd5d0c38e3`,
+zero matched transform samples, status `unavailable`, and `null` residuals
+for retain, remove, consume, accumulate, alternate-order accumulate, reset,
+and double application. These are unmeasured, not zero-error results.
+
+**Historical v2:** the earlier instrumentation had fixed arrays of at most 256 controller and
 64 each of queue/evaluation samples; full-buffer counters must accompany any
 interpretation. Its pose hook only validates and counts mapped 64-byte
 spans, without reading matrix contents. No actor, parentless bone or child
@@ -325,10 +354,10 @@ candidate, including both accumulation orders and a double-application
 check; report maximum and RMS values in a justified common basis. Reject
 unproven matches, capacity-truncated intervals, missing baseline transforms
 and ambiguous transitions rather than substituting source endpoint
-statistics. The current v2 hooks lack these fields and their fixed buffers
-can fill before a boundary; further runtime instrumentation and acceptance
-work are required. No optional Blender extraction or reconstructed runtime
-motion is enabled by this investigation.
+statistics. The historical v2 hooks and later v3 capture lack the synchronized fields,
+and their fixed buffers can fill before a boundary; further runtime
+instrumentation and acceptance work are required. No optional Blender
+extraction or reconstructed runtime motion is enabled by this investigation.
 
 ## Validation performed
 
@@ -341,6 +370,12 @@ count sums, cluster totals, 64-hex profile fingerprints and published string
 values. The selected resource capture and route passed the recomp validator
 functions, and this tool's trace command returned zero matched transform
 samples and `null` hypothesis residuals.
+
+On 3 November 2026, a fresh read-only recheck reproduced both byte-identical
+inventory reports and the 90-byte `match` comparison, with the hashes above.
+All discovery and classification error counters remained zero, and all 15
+focused synthetic tests passed. This closes only the strict-profile source
+inventory, not the runtime or Blender acceptance gates.
 
 The following source-checkout commands passed with ordinary Python; tests
 use synthetic fixtures, and the Blender-named operator-contract tests mock

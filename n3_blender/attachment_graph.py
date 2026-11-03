@@ -7,24 +7,30 @@ host paths.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from enum import Enum
 import hashlib
 import json
 import math
-from pathlib import PurePosixPath
 import re
 import unicodedata
+from collections import defaultdict
+from dataclasses import dataclass, replace
+from enum import Enum
+from pathlib import PurePosixPath
 
-from .animation import parse_character_ba
+from .animation import CHARACTER_HIERARCHY_PROFILE, parse_character_ba
 from .binary import BinaryReader
 from .errors import N3FormatError
-from .model import parse_bm
+from .model import ModelFile, parse_bm
 from .package import PackageEntry, PackageFile
-from .skin import SkinFile, parse_skin
+from .skin import SKIN_SCAN_RECORD_BUDGET, SkinFile, parse_skin
 
-
-ATTACHMENT_GRAPH_PROFILE = "n3.attachment-evidence-graph-v1"
+ATTACHMENT_GRAPH_PROFILE = "n3.attachment-evidence-graph-v2"
+ATTACHMENT_INVENTORY_PROFILE = "n3.attachment-pair-inventory-v1"
+PREVIEW_MAX_PACKAGE_MEMBERS = 4096
+PREVIEW_MAX_DESCRIPTOR_BYTES = 256 * 1024
+PREVIEW_MAX_DESCRIPTOR_RECORDS = 512
+PREVIEW_MAX_DEPENDENCY_ALTERNATIVES = 4096
+PREVIEW_MAX_DEPENDENCY_HASH_BYTES = 128 * 1024 * 1024
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _SUFFIX = re.compile(r"\.[A-Za-z0-9]{1,16}\Z")
 _WINDOWS_DEVICES = {
@@ -66,6 +72,7 @@ class DependencyState(str, Enum):
     AMBIGUOUS = "ambiguous"
     UNSAFE = "unsafe"
     UNSUPPORTED = "unsupported"
+    ERROR = "error"
 
 
 class EntityKind(str, Enum):
@@ -78,6 +85,7 @@ class EntityKind(str, Enum):
     BONE = "bone"
     PALETTE = "palette"
     PALETTE_ENTRY = "palette-entry"
+    TABLE = "table"
     TABLE_ROW = "table-row"
     OPAQUE_COMPANION = "opaque-companion"
     CHARACTER = "character"
@@ -98,6 +106,11 @@ class EdgeKind(str, Enum):
     ANIMATION_BONE = "animation-bone"
     MODEL_PALETTE = "model-palette"
     PALETTE_ENTRY = "palette-entry"
+
+
+class PaletteWeightBasis(str, Enum):
+    RIGID_IMPLICIT_UNIT = "rigid-implicit-unit"
+    SOURCE_WEIGHT_STREAM = "source-weight-stream"
 
 
 class IssueKind(str, Enum):
@@ -350,6 +363,13 @@ class GraphNode:
     label: EvidenceLabel
     evidence: tuple[EvidenceReference, ...] = ()
     symbol_sha256: str | None = None
+    symbol_casefold_sha256: str | None = None
+    parent_ordinal: int | None = None
+    positive_weight_references: int | None = None
+    positive_weight_vertices: int | None = None
+    palette_usage_available: bool | None = None
+    palette_weight_basis: PaletteWeightBasis | None = None
+    model_marker: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(
@@ -361,6 +381,81 @@ class GraphNode:
         _check_tuple_items(self.evidence, EvidenceReference)
         if self.symbol_sha256 is not None:
             _check_digest(self.symbol_sha256)
+        if self.symbol_casefold_sha256 is not None:
+            _check_digest(self.symbol_casefold_sha256)
+            if self.symbol_sha256 is None:
+                raise ValueError("case-folded symbol requires a source symbol")
+        if self.parent_ordinal is not None:
+            _check_index(self.parent_ordinal)
+            if (
+                not isinstance(self.identity, EntityIdentity)
+                or self.identity.kind is not EntityKind.BONE
+                or self.parent_ordinal >= self.identity.indices[0]
+            ):
+                raise ValueError("parent ordinal must precede its bone")
+        counts = (self.positive_weight_references, self.positive_weight_vertices)
+        if any(value is not None for value in counts):
+            if (
+                not isinstance(self.identity, EntityIdentity)
+                or self.identity.kind is not EntityKind.PALETTE_ENTRY
+                or any(value is None for value in counts)
+            ):
+                raise ValueError("weight counts require a palette entry")
+            for value in counts:
+                _check_index(value)
+            if self.positive_weight_vertices > self.positive_weight_references:
+                raise ValueError("weighted vertices exceed positive references")
+        if self.palette_usage_available is not None and (
+            type(self.palette_usage_available) is not bool
+            or not isinstance(self.identity, EntityIdentity)
+            or self.identity.kind is not EntityKind.PALETTE
+        ):
+            raise ValueError("palette usage availability requires a palette")
+        if self.palette_weight_basis is not None:
+            _check_enum(self.palette_weight_basis, PaletteWeightBasis)
+        if (self.palette_weight_basis is not None) != (
+            self.palette_usage_available is True
+        ):
+            raise ValueError("palette weight basis requires available usage")
+        if self.model_marker is not None and (
+            type(self.model_marker) is not int
+            or self.model_marker not in {1, 2}
+            or not isinstance(self.identity, EntityIdentity)
+            or self.identity.kind is not EntityKind.MODEL
+        ):
+            raise ValueError("model marker requires a parsed model")
+
+
+@dataclass(frozen=True)
+class SymbolVariant:
+    symbol_sha256: str
+    bones: tuple[EntityIdentity, ...] = ()
+    palette_entries: tuple[EntityIdentity, ...] = ()
+
+    def __post_init__(self) -> None:
+        _check_digest(self.symbol_sha256)
+        for values, kind in (
+            (self.bones, EntityKind.BONE),
+            (self.palette_entries, EntityKind.PALETTE_ENTRY),
+        ):
+            _check_tuple_items(values, EntityIdentity)
+            if any(value.kind is not kind for value in values):
+                raise ValueError("symbol variant has the wrong entity type")
+        identities = (*self.bones, *self.palette_entries)
+        if not identities or len(set(identities)) != len(identities):
+            raise ValueError("symbol variant requires distinct occurrences")
+
+
+@dataclass(frozen=True)
+class SymbolGroup:
+    symbol_casefold_sha256: str
+    variants: tuple[SymbolVariant, ...]
+
+    def __post_init__(self) -> None:
+        _check_digest(self.symbol_casefold_sha256)
+        _check_tuple_items(self.variants, SymbolVariant)
+        if not self.variants:
+            raise ValueError("symbol group requires at least one variant")
 
 
 _ENTITY_EDGES = {
@@ -480,7 +575,12 @@ class Dependency:
             (self.state is DependencyState.RESOLVED and count != 1)
             or (self.state is DependencyState.AMBIGUOUS and count < 2)
             or (
-                self.state in {DependencyState.MISSING, DependencyState.UNSAFE}
+                self.state
+                in {
+                    DependencyState.MISSING,
+                    DependencyState.UNSAFE,
+                    DependencyState.ERROR,
+                }
                 and count
             )
         ):
@@ -732,14 +832,19 @@ class AttachmentGraph:
     dependencies: tuple[Dependency, ...]
     issues: tuple[GraphIssue, ...] = ()
     bindings: tuple[BindingRecord, ...] = ()
+    symbol_groups: tuple[SymbolGroup, ...] = ()
+    preview_subset: bool = False
 
     def __post_init__(self) -> None:
+        if type(self.preview_subset) is not bool:
+            raise TypeError("preview subset marker must be a boolean")
         for value, item_type in (
             (self.nodes, GraphNode),
             (self.edges, GraphEdge),
             (self.dependencies, Dependency),
             (self.issues, GraphIssue),
             (self.bindings, BindingRecord),
+            (self.symbol_groups, SymbolGroup),
         ):
             _check_tuple_items(value, item_type)
         identities = {node.identity for node in self.nodes}
@@ -802,6 +907,34 @@ class AttachmentGraph:
                 )
             ):
                 raise ValueError("binding identity is absent from graph")
+        nodes_by_identity = {node.identity: node for node in self.nodes}
+        grouped: set[EntityIdentity] = set()
+        for group in self.symbol_groups:
+            archives = set()
+            for variant in group.variants:
+                for identity in (*variant.bones, *variant.palette_entries):
+                    if identity in grouped or identity not in identities:
+                        raise ValueError("symbol group repeats or lacks an occurrence")
+                    node = nodes_by_identity[identity]
+                    if (
+                        node.symbol_sha256 != variant.symbol_sha256
+                        or node.symbol_casefold_sha256 != group.symbol_casefold_sha256
+                        or not isinstance(identity.source, MemberIdentity)
+                    ):
+                        raise ValueError("symbol group does not match its node")
+                    grouped.add(identity)
+                    archives.add(identity.source.archive)
+            if len(archives) != 1:
+                raise ValueError("symbol group spans archive occurrences")
+        named = {
+            node.identity
+            for node in self.nodes
+            if isinstance(node.identity, EntityIdentity)
+            and node.identity.kind in {EntityKind.BONE, EntityKind.PALETTE_ENTRY}
+            and node.symbol_casefold_sha256 is not None
+        }
+        if grouped != named:
+            raise ValueError("symbol groups must cover every inventoried occurrence")
         all_evidence = (
             *(reference for node in self.nodes for reference in node.evidence),
             *(reference for edge in self.edges for reference in edge.evidence),
@@ -820,12 +953,39 @@ class AttachmentGraph:
 
     def to_dict(self) -> dict:
         """Return a deterministic, name-redacted and path-redacted representation."""
+        if self.preview_subset:
+            raise ValueError("a detached-preview subset is not a research graph")
         nodes = [
             {
                 "id": _identity_key(node.identity),
                 "identity": _identity_data(node.identity),
                 "label": node.label.value,
                 "symbol_sha256": node.symbol_sha256,
+                "symbol_casefold_sha256": node.symbol_casefold_sha256,
+                "parent_ordinal": node.parent_ordinal,
+                "parent_basis": (
+                    CHARACTER_HIERARCHY_PROFILE
+                    if isinstance(node.identity, EntityIdentity)
+                    and node.identity.kind is EntityKind.BONE
+                    and node.symbol_casefold_sha256 is not None
+                    else None
+                ),
+                "parent_label": (
+                    EvidenceLabel.INFERRED.value
+                    if isinstance(node.identity, EntityIdentity)
+                    and node.identity.kind is EntityKind.BONE
+                    and node.symbol_casefold_sha256 is not None
+                    else None
+                ),
+                "positive_weight_references": node.positive_weight_references,
+                "positive_weight_vertices": node.positive_weight_vertices,
+                "palette_usage_available": node.palette_usage_available,
+                "palette_weight_basis": (
+                    node.palette_weight_basis.value
+                    if node.palette_weight_basis is not None
+                    else None
+                ),
+                "model_marker": node.model_marker,
                 "evidence": _sorted_records(
                     [_evidence_data(ref) for ref in node.evidence]
                 ),
@@ -894,6 +1054,7 @@ class AttachmentGraph:
             }
             for binding in self.bindings
         ]
+        symbol_groups = _symbol_group_data(self.symbol_groups)
         return {
             "profile": ATTACHMENT_GRAPH_PROFILE,
             "nodes": _sorted_records(nodes),
@@ -901,10 +1062,275 @@ class AttachmentGraph:
             "dependencies": _sorted_records(dependencies),
             "issues": _sorted_records(issues),
             "bindings": _sorted_records(bindings),
+            "symbol_groups": symbol_groups,
         }
 
     def to_json(self) -> str:
         return _canonical(self.to_dict())
+
+
+def archive_locator(archive: ArchiveIdentity) -> dict[str, object]:
+    """Return a path-redacted archive occurrence identity."""
+    return {
+        "archive_sha256": archive.source_sha256,
+        "archive_path_sha256": fingerprint_text(archive.relative_path),
+        "archive_occurrence": archive.occurrence,
+    }
+
+
+def member_locator(member: MemberIdentity) -> dict[str, object]:
+    """Return a path-redacted member occurrence identity."""
+    return {
+        **archive_locator(member.archive),
+        "member_index": member.index,
+        "member_sha256": member.source_sha256,
+    }
+
+
+def _symbol_group_data(groups: tuple[SymbolGroup, ...]) -> list[dict]:
+    return _sorted_records(
+        [
+            {
+                "symbol_casefold_sha256": group.symbol_casefold_sha256,
+                "basis": EvidenceBasis.NAME_MATCH.value,
+                "label": EvidenceLabel.INFERRED.value,
+                "match_state": (
+                    "name-candidates"
+                    if any(variant.bones for variant in group.variants)
+                    and any(variant.palette_entries for variant in group.variants)
+                    else "unmatched-in-selected-eligible-members"
+                ),
+                "variants": _sorted_records(
+                    [
+                        {
+                            "symbol_sha256": variant.symbol_sha256,
+                            "bones": sorted(
+                                _identity_key(identity) for identity in variant.bones
+                            ),
+                            "palette_entries": sorted(
+                                _identity_key(identity)
+                                for identity in variant.palette_entries
+                            ),
+                        }
+                        for variant in group.variants
+                    ]
+                ),
+            }
+            for group in groups
+        ]
+    )
+
+
+def inventory_attachment_graph(
+    graph: AttachmentGraph,
+    resource_archive: ArchiveIdentity,
+    texture_archive: ArchiveIdentity,
+) -> dict:
+    """Project a selected pair without exposing names or assuming a binding.
+
+    Symbol groups retain exact variants and all case-folded occurrence IDs.
+    They compare names within the resource archive, not model/animation links.
+    Weight counts are per palette entry; unavailable counts remain null.
+    """
+    if not isinstance(graph, AttachmentGraph) or not all(
+        isinstance(archive, ArchiveIdentity)
+        for archive in (resource_archive, texture_archive)
+    ):
+        raise TypeError("inventory requires a graph and two archive identities")
+    if graph.preview_subset:
+        raise ValueError("a detached-preview subset is not a research inventory")
+    if resource_archive == texture_archive:
+        raise ValueError("inventory requires distinct archive occurrences")
+    nodes = {node.identity: node for node in graph.nodes}
+    if resource_archive not in nodes or texture_archive not in nodes:
+        raise ValueError("inventory archives are absent from graph")
+    roles = {resource_archive: "resource", texture_archive: "texture"}
+    issues = {issue.entity: issue for issue in graph.issues}
+
+    def parse_state(identity: EntityIdentity) -> str:
+        if identity in issues:
+            return "unsupported"
+        node = nodes[identity]
+        if (
+            identity.kind
+            in {EntityKind.DESCRIPTOR, EntityKind.MODEL, EntityKind.ANIMATION}
+            and isinstance(identity.source, MemberIdentity)
+            and identity.source.archive == resource_archive
+            and node.label is EvidenceLabel.OBSERVED
+        ):
+            return "parsed"
+        return "not-parsed"
+
+    members = []
+    bones = []
+    palettes = []
+    palette_members = []
+    entries = []
+    palette_sizes: dict[tuple[MemberIdentity, int], int] = defaultdict(int)
+    for node in graph.nodes:
+        identity = node.identity
+        if not isinstance(identity, EntityIdentity) or not isinstance(
+            identity.source, MemberIdentity
+        ):
+            continue
+        member = identity.source
+        if member.archive not in roles:
+            continue
+        if (
+            identity.kind
+            in {EntityKind.BONE, EntityKind.PALETTE, EntityKind.PALETTE_ENTRY}
+            and member.archive != resource_archive
+        ):
+            continue
+        if identity.kind is EntityKind.BONE:
+            bones.append(
+                {
+                    "id": _identity_key(identity),
+                    "member": member_locator(member),
+                    "ordinal": identity.indices[0],
+                    "name_sha256": node.symbol_sha256,
+                    "name_casefold_sha256": node.symbol_casefold_sha256,
+                    "parent_ordinal": node.parent_ordinal,
+                    "parent_basis": CHARACTER_HIERARCHY_PROFILE,
+                    "parent_label": EvidenceLabel.INFERRED.value,
+                }
+            )
+        elif identity.kind is EntityKind.PALETTE:
+            palette_members.append(member)
+            palettes.append(
+                {
+                    "id": _identity_key(identity),
+                    "member": member_locator(member),
+                    "record_ordinal": identity.indices[0],
+                    "usage_state": (
+                        "observed" if node.palette_usage_available else "unavailable"
+                    ),
+                    "weight_basis": (
+                        node.palette_weight_basis.value
+                        if node.palette_weight_basis is not None
+                        else None
+                    ),
+                }
+            )
+        elif identity.kind is EntityKind.PALETTE_ENTRY:
+            record_ordinal, palette_ordinal = identity.indices
+            palette_node = nodes[
+                EntityIdentity(EntityKind.PALETTE, member, (record_ordinal,))
+            ]
+            palette_sizes[(member, record_ordinal)] += 1
+            entries.append(
+                {
+                    "id": _identity_key(identity),
+                    "member": member_locator(member),
+                    "record_ordinal": record_ordinal,
+                    "palette_ordinal": palette_ordinal,
+                    "name_sha256": node.symbol_sha256,
+                    "name_casefold_sha256": node.symbol_casefold_sha256,
+                    "usage": {
+                        "state": (
+                            "observed"
+                            if node.positive_weight_references is not None
+                            else "unavailable"
+                        ),
+                        "positive_weight_references": node.positive_weight_references,
+                        "positive_weight_vertices": node.positive_weight_vertices,
+                        "basis": (
+                            palette_node.palette_weight_basis.value
+                            if palette_node.palette_weight_basis is not None
+                            else None
+                        ),
+                    },
+                }
+            )
+        elif not identity.indices:
+            issue = issues.get(identity)
+            members.append(
+                {
+                    "member": member_locator(member),
+                    "member_path_sha256": fingerprint_text(member.relative_path),
+                    "size": member.size,
+                    "archive_role": roles[member.archive],
+                    "kind": identity.kind.value,
+                    "parse_state": parse_state(identity),
+                    "issue": issue.kind.value if issue is not None else None,
+                    "model_marker": node.model_marker,
+                }
+            )
+    for palette, member in zip(palettes, palette_members, strict=True):
+        palette["entry_count"] = palette_sizes[(member, palette["record_ordinal"])]
+
+    dependencies = []
+    for dependency in graph.dependencies:
+        source = dependency.source.source
+        if not isinstance(source, MemberIdentity) or source.archive not in roles:
+            continue
+        dependencies.append(
+            {
+                "source": member_locator(source),
+                "source_kind": dependency.source.kind.value,
+                "target_archive": archive_locator(dependency.target_archive),
+                "target_archive_role": roles.get(
+                    dependency.target_archive, "outside-selected-pair"
+                ),
+                "target_kind": dependency.target_kind.value,
+                "reference_sha256": dependency.reference_sha256,
+                "state": dependency.state.value,
+                "label": dependency.label.value,
+                "alternatives": _sorted_records(
+                    [
+                        {
+                            "member": member_locator(alternative.source),
+                            "kind": alternative.kind.value,
+                            "parse_state": parse_state(alternative),
+                        }
+                        for alternative in dependency.alternatives
+                    ]
+                ),
+                "evidence": _sorted_records(
+                    [
+                        {
+                            "indices": list(reference.location.indices),
+                            "offset": reference.location.offset,
+                            "length": reference.location.length,
+                            "label": reference.label.value,
+                            "basis": reference.basis.value,
+                        }
+                        for reference in dependency.evidence
+                    ]
+                ),
+            }
+        )
+    return {
+        "profile": ATTACHMENT_INVENTORY_PROFILE,
+        "scope": {
+            "members": "selected-resource-and-texture-archives",
+            "bones": "parsed-animation-members-in-selected-resource-archive",
+            "palettes": "parsed-marker-2-models-in-selected-resource-archive",
+            "symbol_groups": "casefold-name-only-within-selected-resource-archive",
+            "symbol_group_relationship": "candidate-not-model-animation-or-attachment-binding",
+            "weight_usage": "positive-source-weights-or-implicit-rigid-unit-weights",
+            "unsupported_members_excluded_from_symbol_groups": True,
+            "global_absence_established": False,
+        },
+        "resource_archive": archive_locator(resource_archive),
+        "texture_archive": archive_locator(texture_archive),
+        "members": _sorted_records(members),
+        "bones": _sorted_records(bones),
+        "palettes": _sorted_records(palettes),
+        "palette_entries": _sorted_records(entries),
+        "symbol_groups": _symbol_group_data(
+            tuple(
+                group
+                for group in graph.symbol_groups
+                if any(
+                    identity.source.archive == resource_archive
+                    for variant in group.variants
+                    for identity in (*variant.bones, *variant.palette_entries)
+                )
+            )
+        ),
+        "dependencies": _sorted_records(dependencies),
+    }
 
 
 _MEMBER_KINDS = {
@@ -913,6 +1339,7 @@ _MEMBER_KINDS = {
     ".36t": EntityKind.TEXTURE,
     ".fx": EntityKind.EFFECT,
     ".ba": EntityKind.ANIMATION,
+    ".sox": EntityKind.TABLE,
 }
 _REFERENCE_EDGES = {
     EntityKind.MODEL: EdgeKind.DESCRIPTOR_MODEL,
@@ -987,7 +1414,19 @@ def resolve_member_dependency(
         )
     if replacement_suffix is not None:
         normalized = str(PurePosixPath(normalized).with_suffix(replacement_suffix))
-    result = package.lookup(normalized)
+    try:
+        result = package.lookup(normalized)
+    except N3FormatError:
+        return Dependency(
+            source,
+            target_kind,
+            archive,
+            digest,
+            DependencyState.ERROR,
+            (),
+            label,
+            evidence,
+        )
     alternatives = tuple(
         EntityIdentity(
             _member_kind(entry.name), _member_identity(package, archive, entry)
@@ -1043,6 +1482,263 @@ def _unsafe_header_reference(
     return None
 
 
+class AttachmentPreviewBudgetError(N3FormatError):
+    """A detached-preview structural scan exceeded its resource budget."""
+
+
+@dataclass(frozen=True)
+class AttachmentPreviewGraphScan:
+    graph: AttachmentGraph
+    descriptor: SkinFile | None
+    descriptor_error: str | None
+    model: ModelFile | None
+
+
+def check_preview_descriptor_budget(entry: PackageEntry) -> None:
+    if entry.size > PREVIEW_MAX_DESCRIPTOR_BYTES:
+        raise AttachmentPreviewBudgetError(
+            f"descriptor exceeds preview byte budget {PREVIEW_MAX_DESCRIPTOR_BYTES}"
+        )
+
+
+def build_preview_attachment_graph(
+    resource_package: PackageFile,
+    texture_package: PackageFile,
+    *,
+    resource_archive: ArchiveIdentity,
+    texture_archive: ArchiveIdentity,
+    descriptor_member: MemberIdentity,
+) -> AttachmentPreviewGraphScan:
+    """Scan only the selected descriptor and its dependency occurrences.
+
+    This is a partial graph for a static preview, not a research inventory:
+    all member names are checked, but unrelated payloads (including every BA)
+    are neither hashed nor decoded. Candidate and scan budgets are checked
+    before the corresponding dependency objects are allocated.
+    """
+    if not isinstance(resource_package, PackageFile) or not isinstance(
+        texture_package, PackageFile
+    ):
+        raise TypeError("preview scan requires two parsed packages")
+    if not isinstance(resource_archive, ArchiveIdentity) or not isinstance(
+        texture_archive, ArchiveIdentity
+    ):
+        raise TypeError("preview scan requires two archive identities")
+    if not isinstance(descriptor_member, MemberIdentity):
+        raise TypeError("preview scan requires a descriptor member identity")
+    if (
+        resource_archive.source_sha256 != resource_package.source_sha256
+        or texture_archive.source_sha256 != texture_package.source_sha256
+    ):
+        raise ValueError("archive digest does not match package")
+    if (
+        resource_archive.relative_path.casefold()
+        == texture_archive.relative_path.casefold()
+        and resource_archive.occurrence == texture_archive.occurrence
+    ):
+        raise ValueError("resource and texture must be distinct archive occurrences")
+    if (
+        len(resource_package.entries) + len(texture_package.entries)
+        > PREVIEW_MAX_PACKAGE_MEMBERS
+    ):
+        raise AttachmentPreviewBudgetError(
+            f"package members exceed preview budget {PREVIEW_MAX_PACKAGE_MEMBERS}"
+        )
+    if (
+        descriptor_member.archive != resource_archive
+        or descriptor_member.index >= len(resource_package.entries)
+    ):
+        raise ValueError("descriptor occurrence is outside the resource package")
+    entry = resource_package.entries[descriptor_member.index]
+    check_preview_descriptor_budget(entry)
+    if (
+        _member_kind(entry.name) is not EntityKind.DESCRIPTOR
+        or _member_identity(resource_package, resource_archive, entry)
+        != descriptor_member
+    ):
+        raise ValueError("descriptor occurrence does not match the resource package")
+    for package in (resource_package, texture_package):
+        for member_entry in package.entries:
+            _relative_identity(member_entry.name)
+
+    payload = resource_package.member_bytes(entry)
+    descriptor = None
+    descriptor_error = None
+    try:
+        descriptor = parse_skin(
+            payload,
+            label="descriptor occurrence",
+            max_scan_records=PREVIEW_MAX_DESCRIPTOR_RECORDS,
+        )
+    except N3FormatError as error:
+        if error.code == SKIN_SCAN_RECORD_BUDGET:
+            raise AttachmentPreviewBudgetError(str(error)) from error
+        descriptor_error = str(error)
+
+    kinds = {
+        "model": EntityKind.MODEL,
+        "texture": EntityKind.TEXTURE,
+        "effect": EntityKind.EFFECT,
+    }
+    if descriptor is not None:
+        alternative_count = 0
+        hash_bytes = 0
+        for reference in descriptor.references:
+            kind = kinds.get(reference.kind)
+            if kind is None or not reference.path:
+                continue
+            package = (
+                texture_package if kind is EntityKind.TEXTURE else resource_package
+            )
+            try:
+                normalized = _relative_identity(reference.path)
+                if kind is EntityKind.TEXTURE:
+                    normalized = str(PurePosixPath(normalized).with_suffix(".36t"))
+                candidates = package.lookup(normalized).candidates
+            except ValueError:
+                continue
+            alternative_count += len(candidates)
+            hash_bytes += sum(candidate.size for candidate in candidates)
+            if alternative_count > PREVIEW_MAX_DEPENDENCY_ALTERNATIVES:
+                raise AttachmentPreviewBudgetError(
+                    "dependency alternatives exceed preview budget "
+                    f"{PREVIEW_MAX_DEPENDENCY_ALTERNATIVES}"
+                )
+            if hash_bytes > PREVIEW_MAX_DEPENDENCY_HASH_BYTES:
+                raise AttachmentPreviewBudgetError(
+                    "dependency hashing exceeds preview byte budget "
+                    f"{PREVIEW_MAX_DEPENDENCY_HASH_BYTES}"
+                )
+
+    nodes: dict[GraphIdentity, GraphNode] = {
+        resource_archive: GraphNode(resource_archive, EvidenceLabel.OBSERVED),
+        texture_archive: GraphNode(texture_archive, EvidenceLabel.OBSERVED),
+    }
+    edges: list[GraphEdge] = []
+    dependencies: list[Dependency] = []
+    issues: list[GraphIssue] = []
+    descriptor_entity = EntityIdentity(EntityKind.DESCRIPTOR, descriptor_member)
+
+    def add_member_entity(entity: EntityIdentity) -> None:
+        member = entity.source
+        if not isinstance(member, MemberIdentity):
+            raise TypeError("preview dependencies require package members")
+        evidence = (_source_evidence(member.archive, (member.index,)),)
+        if member not in nodes:
+            nodes[member] = GraphNode(member, EvidenceLabel.OBSERVED, evidence)
+            edges.append(
+                GraphEdge(
+                    EdgeKind.ARCHIVE_MEMBER,
+                    member.archive,
+                    member,
+                    EvidenceLabel.OBSERVED,
+                    evidence,
+                )
+            )
+        if entity not in nodes:
+            nodes[entity] = GraphNode(entity, EvidenceLabel.INFERRED, evidence)
+            edges.append(
+                GraphEdge(
+                    EdgeKind.MEMBER_ENTITY,
+                    member,
+                    entity,
+                    EvidenceLabel.INFERRED,
+                    evidence,
+                )
+            )
+
+    def mark_parsed(entity: EntityIdentity, *, model_marker: int | None = None) -> None:
+        member = entity.source
+        if not isinstance(member, MemberIdentity):
+            raise TypeError("preview entities require package members")
+        evidence = (
+            EvidenceReference(
+                SourceLocation(member, offset=0, length=member.size),
+                EvidenceLabel.OBSERVED,
+                EvidenceBasis.SOURCE_RECORD,
+            ),
+        )
+        nodes[entity] = GraphNode(
+            entity, EvidenceLabel.OBSERVED, evidence, model_marker=model_marker
+        )
+
+    add_member_entity(descriptor_entity)
+    model = None
+    if descriptor is None:
+        issues.append(
+            GraphIssue(descriptor_entity, IssueKind.DESCRIPTOR_PARSE_REJECTED)
+        )
+        unsafe = _unsafe_header_reference(
+            payload, descriptor_entity, resource_package, resource_archive
+        )
+        if unsafe is not None:
+            dependencies.append(unsafe)
+    else:
+        mark_parsed(descriptor_entity)
+        for reference in descriptor.references:
+            kind = kinds.get(reference.kind)
+            if kind is None or not reference.path:
+                continue
+            is_texture = kind is EntityKind.TEXTURE
+            package = texture_package if is_texture else resource_package
+            archive = texture_archive if is_texture else resource_archive
+            dependency = resolve_member_dependency(
+                descriptor_entity,
+                reference.path,
+                kind,
+                package,
+                archive,
+                SourceLocation(
+                    descriptor_member,
+                    offset=reference.offset,
+                    length=reference.encoded_size,
+                ),
+                replacement_suffix=".36t" if is_texture else None,
+            )
+            for alternative in dependency.alternatives:
+                add_member_entity(alternative)
+            if (
+                kind is EntityKind.MODEL
+                and dependency.state is DependencyState.RESOLVED
+            ):
+                target = dependency.alternatives[0]
+                model_entry = resource_package.entries[target.source.index]
+                try:
+                    model = parse_bm(
+                        resource_package.member_bytes(model_entry),
+                        label="model occurrence",
+                    )
+                except N3FormatError:
+                    issues.append(GraphIssue(target, IssueKind.MODEL_PARSE_REJECTED))
+                    dependency = replace(dependency, state=DependencyState.UNSUPPORTED)
+                else:
+                    mark_parsed(target, model_marker=model.file_marker)
+            dependencies.append(dependency)
+            for alternative in dependency.alternatives:
+                if alternative.kind is kind:
+                    edges.append(
+                        GraphEdge(
+                            _REFERENCE_EDGES[kind],
+                            descriptor_entity,
+                            alternative,
+                            dependency.label,
+                            dependency.evidence,
+                        )
+                    )
+    return AttachmentPreviewGraphScan(
+        AttachmentGraph(
+            tuple(nodes.values()),
+            tuple(edges),
+            tuple(dependencies),
+            tuple(issues),
+            preview_subset=True,
+        ),
+        descriptor,
+        descriptor_error,
+        model,
+    )
+
+
 def build_attachment_graph(
     resource_package: PackageFile,
     texture_package: PackageFile,
@@ -1075,6 +1771,9 @@ def build_attachment_graph(
     issues: list[GraphIssue] = []
     descriptors: list[tuple[EntityIdentity, SkinFile]] = []
     unsupported: set[EntityIdentity] = set()
+    symbols: dict[str, dict[str, dict[EntityKind, list[EntityIdentity]]]] = defaultdict(
+        lambda: defaultdict(lambda: defaultdict(list))
+    )
 
     def add_structural_entity(
         parent: EntityIdentity,
@@ -1082,6 +1781,11 @@ def build_attachment_graph(
         indices: tuple[int, ...],
         edge_kind: EdgeKind,
         symbol: str | None = None,
+        *,
+        parent_ordinal: int | None = None,
+        weight_counts: tuple[int, int] | None = None,
+        palette_usage_available: bool | None = None,
+        palette_weight_basis: PaletteWeightBasis | None = None,
     ) -> EntityIdentity:
         identity = EntityIdentity(kind, parent.source, indices)
         evidence = (_source_evidence(parent.source, indices),)
@@ -1090,7 +1794,15 @@ def build_attachment_graph(
             EvidenceLabel.OBSERVED,
             evidence,
             fingerprint_text(symbol) if symbol is not None else None,
+            fingerprint_text(symbol.casefold()) if symbol is not None else None,
+            parent_ordinal,
+            weight_counts[0] if weight_counts is not None else None,
+            weight_counts[1] if weight_counts is not None else None,
+            palette_usage_available,
+            palette_weight_basis,
         )
+        if symbol is not None:
+            symbols[symbol.casefold()][symbol][kind].append(identity)
         edges.append(
             GraphEdge(edge_kind, parent, identity, EvidenceLabel.OBSERVED, evidence)
         )
@@ -1132,6 +1844,7 @@ def build_attachment_graph(
             }:
                 continue
             payload = package.member_bytes(entry)
+            model_marker = None
             try:
                 if entity.kind is EntityKind.DESCRIPTOR:
                     descriptors.append(
@@ -1139,14 +1852,43 @@ def build_attachment_graph(
                     )
                 elif entity.kind is EntityKind.MODEL:
                     model = parse_bm(payload, label="model member")
+                    model_marker = model.file_marker
                     if model.file_marker == 2:
                         for record_index, record in enumerate(model.records):
+                            usage_available = bool(record.skin_influences) and len(
+                                record.skin_influences
+                            ) == len(record.positions)
+                            weight_basis = None
+                            if usage_available:
+                                first_influence = record.skin_influences[0]
+                                weight_basis = (
+                                    PaletteWeightBasis.RIGID_IMPLICIT_UNIT
+                                    if len(first_influence.source_weights) == 1
+                                    else PaletteWeightBasis.SOURCE_WEIGHT_STREAM
+                                )
                             palette = add_structural_entity(
                                 entity,
                                 EntityKind.PALETTE,
                                 (record_index,),
                                 EdgeKind.MODEL_PALETTE,
+                                palette_usage_available=usage_available,
+                                palette_weight_basis=weight_basis,
                             )
+                            references = [0] * len(record.bone_palette)
+                            vertices = [0] * len(record.bone_palette)
+                            if usage_available:
+                                for influence in record.skin_influences:
+                                    used_in_vertex = set()
+                                    for index, weight in zip(
+                                        influence.bone_indices,
+                                        influence.source_weights,
+                                        strict=True,
+                                    ):
+                                        if weight > 0.0:
+                                            references[index] += 1
+                                            used_in_vertex.add(index)
+                                    for index in used_in_vertex:
+                                        vertices[index] += 1
                             for palette_index, name in enumerate(record.bone_palette):
                                 add_structural_entity(
                                     palette,
@@ -1154,6 +1896,12 @@ def build_attachment_graph(
                                     (record_index, palette_index),
                                     EdgeKind.PALETTE_ENTRY,
                                     name,
+                                    weight_counts=(
+                                        references[palette_index],
+                                        vertices[palette_index],
+                                    )
+                                    if usage_available
+                                    else None,
                                 )
                 else:
                     animation = parse_character_ba(payload, label="animation member")
@@ -1171,7 +1919,9 @@ def build_attachment_graph(
                             (bone.index,),
                             EdgeKind.ANIMATION_BONE,
                             bone.name,
+                            parent_ordinal=bone.parent_index,
                         )
+                    animation = clip = bone = None
             except N3FormatError:
                 unsupported.add(entity)
                 issue_kind = {
@@ -1194,7 +1944,12 @@ def build_attachment_graph(
                     EvidenceBasis.SOURCE_RECORD,
                 ),
             )
-            nodes[entity] = GraphNode(entity, EvidenceLabel.OBSERVED, content_evidence)
+            nodes[entity] = GraphNode(
+                entity,
+                EvidenceLabel.OBSERVED,
+                content_evidence,
+                model_marker=model_marker,
+            )
 
     for descriptor, skin in descriptors:
         for reference in skin.references:
@@ -1237,6 +1992,24 @@ def build_attachment_graph(
                         )
                     )
 
+    groups = tuple(
+        SymbolGroup(
+            fingerprint_text(folded),
+            tuple(
+                SymbolVariant(
+                    fingerprint_text(name),
+                    tuple(entities[EntityKind.BONE]),
+                    tuple(entities[EntityKind.PALETTE_ENTRY]),
+                )
+                for name, entities in variants.items()
+            ),
+        )
+        for folded, variants in symbols.items()
+    )
     return AttachmentGraph(
-        tuple(nodes.values()), tuple(edges), tuple(dependencies), tuple(issues)
+        tuple(nodes.values()),
+        tuple(edges),
+        tuple(dependencies),
+        tuple(issues),
+        symbol_groups=groups,
     )
