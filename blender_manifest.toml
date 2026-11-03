@@ -27,4 +27,5 @@ paths_exclude_pattern = [
   "/tools/",
   "/docs/",
   "/AGENTS.md",
+  "/TODO.md",
 ]

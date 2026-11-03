@@ -16,7 +16,8 @@ attachment parenting.
 Map import remains supported and regression-tested at the 0.13.0 baseline.
 Potential map work is preserved as a deferred backlog rather than mixed into
 the animation milestone. See [the project roadmap](docs/ROADMAP.md) for the
-ordered animation, attachment, validation, and future map gates.
+animation, attachment, validation, and future map gates, and
+[the work queue](TODO.md) for the prioritized implementation checklist.
 
 ## Current read-only research status
 

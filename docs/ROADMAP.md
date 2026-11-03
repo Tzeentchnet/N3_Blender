@@ -18,6 +18,10 @@ advance without mixing unrelated format hypotheses into the same milestone.
 No exporter or native writer is enabled. The writer gates in the recomp
 project's `BLENDER-MODDING.md` remain unchanged.
 
+The prioritized, checkable execution list is maintained in
+[the work queue](../TODO.md). This roadmap remains the evidence and acceptance
+contract.
+
 ## Established baseline
 
 The current read-only implementation already provides:
