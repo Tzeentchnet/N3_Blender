@@ -85,8 +85,8 @@ The command checks the manifest, builds `dist\n3_asset_tools-0.14.1.zip`, and
 verifies the archive against the source. The wrapper deliberately refuses to
 overwrite an existing versioned ZIP.
 
-For the complete release gates and expected output, see the
-[local release procedure](docs/RELEASE.md).
+For build requirements and details, see the
+[ZIP build guide](docs/RELEASE.md).
 
 ### Install in Blender
 
@@ -105,12 +105,26 @@ without writing extracted members to disk.
 The character importer defaults to three representative Actions. Choose
 **Selected Indices** and enter zero-based indices or inclusive ranges such as
 `0,2-5`, choose **All Source Clips**, or disable Action creation. Imported
-source clips use stable names such as `<candidate> Clip_000`; these are index
-labels, not recovered game names.
+selected and all-source-clip Actions use stable names such as
+`<candidate> Clip_000`. Representative Actions include metric-selected
+candidate-role labels. Neither naming mode provides recovered game names.
 
 The detached attachment importer is a diagnostic workflow. It requires an
 explicit resource/texture pair and occurrence selection, creates an unparented
 preview, and does not infer a socket from names.
+
+### Import previews
+
+These captures were produced through Blender 5.2.2's installed-extension
+**File > Import** workflow using a user-supplied extraction. They show the
+current research preview, not engine-verified presentation. `Clip_013` is a
+neutral source index, not a recovered animation name.
+
+| Character package | Character Action (`Clip_013`) |
+| :---: | :---: |
+| ![Retail N3 character package import preview](docs/images/n3-character-import.png) | ![Retail N3 character Action preview](docs/images/n3-character-animation.gif) |
+| **Static resource package** | **Level package** |
+| ![Retail N3 static resource package import preview](docs/images/n3-prop-import.png) | ![Retail N3 level package import preview](docs/images/n3-level-import.png) |
 
 ## Historical read-only baseline
 
@@ -143,7 +157,7 @@ deliberately does not consume that optional receipt.
 - [Runtime animation evidence](docs/RUNTIME-ANIMATION.md)
 - [Root-motion evidence](docs/ROOT-MOTION.md)
 - [Attachment evidence](docs/ATTACHMENT-EVIDENCE.md)
-- [Local release procedure](docs/RELEASE.md)
+- [ZIP build guide](docs/RELEASE.md)
 
 ## Asset policy and license
 

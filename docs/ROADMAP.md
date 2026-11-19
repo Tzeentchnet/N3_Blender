@@ -54,15 +54,15 @@ These are importer capabilities, not writer invariants.
 The source manifest is `0.14.1`, an ungated candidate extending the historical
 `0.14.0` read-only baseline. The latter had eight imports; current source has
 nine imports, zero exports, no native writer, and no recomp receipt consumer.
-The current manifest lists 45 explicit paths and the implicit manifest makes
-46 archive files. The aggregate-only version-1 snapshot
+The current manifest lists 49 explicit paths and the implicit manifest makes
+50 archive files. The aggregate-only version-1 snapshot
 `docs\snapshots\character-animation-0.14.0.json` has SHA-256
 `dfebfcd60b38d090b6cca0d36ffc8286712714d3be0ceacc308946563b28240a`.
 Two private `--check` runs matched the 36-pair, 3,121-candidate baseline with
 byte-identical 103-byte comparison JSON. Of 67 unique animation payloads,
 49 are accepted, 11 have unexplained trailing data, and seven fail the
-current inverse-bind profile. See [the release procedure](RELEASE.md) for
-the exact command, padding counts, pin, and limitations.
+current inverse-bind profile. See [the format notes](FORMATS.md#character-animation-corpus-and-linkage)
+for the exact command, padding counts, pins, and limitations.
 
 The initial snapshot comparison used recomp HEAD
 `62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`; an earlier closeout used
@@ -70,16 +70,18 @@ The initial snapshot comparison used recomp HEAD
 clean base revisions add-on `fd27105854501f2edd701c71f01a9578b78a53bd` and
 recomp `bc062b2b7b148ae5f53cf14bfc69464f1ada2d37`. Current changes were
 validated on top and are not included in those hashes; release provenance
-requires separately pinned inputs. The
-[hosted push run 41683738344](https://github.com/Tzeentchnet/N3_Blender/actions/runs/41683738344)
-for add-on commit `fd27105854501f2edd701c71f01a9578b78a53bd` passed on
-`ubuntu-24.04` and `windows-2022`, with 316 Python 3.13 tests per job and zero
-uploaded artifacts. It covers that commit only, not later changes, Blender,
-or the private corpus. The latest local lane passed 456 synthetic tests per
-Python interpreter. Blender 5.2.2 synthetic source/save-reopen smoke passed;
-the private preview comparison described below remains
-`preview-regression-only`. Neither result completes release acceptance. ZIPs
-are local-only. Clean-pinned source/save-reopen, a
+requires separately pinned inputs. The 19 November 2026
+[hosted push run 44497340271](https://github.com/Tzeentchnet/N3_Blender/actions/runs/44497340271)
+for add-on commit `f3aebc8cd2a150d8215d2b3704d2deb225291f8e` passed on
+`ubuntu-24.04` and `windows-2022`. Each Python 3.13 job reported 456 tests,
+with seven skipped on Ubuntu and two on Windows; no artifacts were uploaded.
+It covers that commit only, not later changes, Blender, or the private corpus.
+On 19 November, local runs under system Python 3.12.10 and Blender's bundled
+Python 3.13.13 each reported 456 tests with two skipped. A Blender 5.2.2
+synthetic source/save-reopen smoke also passed on the working tree; the
+private preview comparison described below remains `preview-regression-only`.
+Neither result completes release acceptance. ZIPs are local-only.
+Clean-pinned source/save-reopen, a
 Blender-built release archive, isolated installation, complete applicable
 format-corpus, visual, and in-game gates remain open.
 
@@ -122,9 +124,9 @@ release acceptance.
   count, and read-only/export claims.
 - [x] Keep release ZIPs local-only and exclude `dist/` from source control.
 
-The recorded corpus command, snapshot hashes, rejection counts, and clean-pin
-requirements are maintained in the [release procedure](RELEASE.md) and
-[format notes](FORMATS.md).
+The recorded corpus command, snapshot hashes, and rejection counts are
+maintained in the [format notes](FORMATS.md#character-animation-corpus-and-linkage).
+Release gates require clean pinned inputs and are summarized below.
 
 ### Continuous integration and release
 
@@ -132,7 +134,7 @@ requirements are maintained in the [release procedure](RELEASE.md) and
   checks in CI.
 - [x] Verify the configured workflow on a hosted push without uploading an
   artifact.
-- [x] Document the exact local release commands and expected outputs.
+- [x] Document the local ZIP build and verification commands.
 - [x] Keep Blender 5.2.2 source/save-reopen and isolated-install validation as
   pinned local gates unless a trustworthy matching CI runtime is available.
 - [ ] Run the `0.14.1` Blender 5.2.2 source/save-reopen, Blender-built ZIP, and
@@ -174,27 +176,30 @@ unsupported, and 105 complete candidates pass the current Blender import gate.
 
 ### A2. Selectable source-clip Actions
 
-**Status: completed for the historical 0.14.0 Blender 5.2.2 baseline; the
-0.14.1 source/save-reopen release gate has not been rerun.**
+**Status: clip selection and save/reopen completed for the historical 0.14.0
+Blender 5.2.2 baseline; neutral naming for representative Actions and the
+0.14.1 source/save-reopen release gate remain open.**
 
 - [x] Keep the current representative idle/locomotion/action candidates as a
   convenience mode.
 - [x] Add bounded selection by source clip index and an explicit opt-in mode for
   importing all clips.
-- [x] Use deterministic neutral names such as `Clip_000` until original semantic
-  names are proven.
+- [ ] Use deterministic neutral names such as `Clip_000` for every Action
+  until original semantic names are proven. Selected and all modes use these
+  names; representative Actions still include metric-selected candidate roles.
 - [x] Preserve source clip index, frame count, key counts, track mode, source
   identity, and all timing limitations on every Action.
 - [x] Keep one source frame mapped to one Blender frame until source timing is
   established.
 
-**Exit gate:** imported Action counts, frame ranges, and source metadata match
-the parsed clip selection exactly and survive save/reopen.
+**Exit gate:** imported Action counts, neutral names, frame ranges, and source
+metadata match the parsed clip selection exactly and survive save/reopen.
 
-The gate passes for synthetic selected/all profiles, a 91-bone 43-clip real
-profile, and the 75-bone 162-clip target. The full target persists 162 ordered
-Actions, 121,500 layered F-curves, and 5,120,703 keyframes in a 48,509,105-byte
-scene.
+Count, frame-range, and metadata checks passed for synthetic selected/all
+profiles, a 91-bone 43-clip real profile, and the 75-bone 162-clip target.
+Neutral naming remains open for representative Actions. The full target
+persisted 162 ordered Actions, 121,500 layered F-curves, and 5,120,703
+keyframes in a 48,509,105-byte scene.
 
 ### A3. Timing, interpolation, and root motion
 
@@ -240,8 +245,10 @@ behavior.
 The bounded [runtime analysis](RUNTIME-ANIMATION.md) proves no evaluator
 algorithm or source FPS. The [root inventory](ROOT-MOTION.md) is complete
 only for the strict source profile; it cannot measure root consumption or
-loop reset. `source_fps_unverified`, neutral `Clip_###` names, source root
-tracks and the absence of extracted root motion remain unchanged.
+loop reset. The importer keeps `source_fps_unverified` and does not extract
+root motion. It samples and rebases source poses for Blender Actions rather
+than preserving identical source key tracks; the original source files remain
+read-only.
 
 ### A4. Multi-character deformation validation
 
@@ -451,16 +458,16 @@ retains the exact inventory and limitations.
 - [ ] Add neutrally named timeline markers only for proven records.
 - [ ] Map proven signal kinds to descriptive marker metadata without
   triggering sounds, particles, damage, weapons, or gameplay behavior.
-- [ ] Keep `n3.animation.notify_markers_assigned = false` for profiles without
-  proven signal linkage.
+- [x] Record `n3.animation.notify_markers_assigned = false` for current
+  profiles, none of which has proven signal linkage.
 
 #### Clip names and animation types
 
 - [ ] Locate the runtime mapping between the 27 animation types, animation
   indices, and source clip indices.
 - [ ] Determine whether names and types vary by character, loadout, or state.
-- [x] Retain `Clip_###` labels until the mapping is deterministic and
-  ambiguity-safe.
+- [x] Retain `Clip_###` labels for selected and all-source-clip Actions until
+  the mapping is deterministic and ambiguity-safe.
 - [ ] Store recovered semantic labels as metadata separately from stable
   source indices.
 
@@ -500,10 +507,13 @@ back, effect, or accessory socket.
 
 ### B2. Attachment asset resolution
 
-- [x] Identify package families that contain weapon, accessory, and other
-  attachable models.
-- [x] Resolve their `.skin -> .bm -> .36t` dependencies with the same
-  case-insensitive and ambiguity-safe rules used by existing imports.
+- [x] Recognize weapon and accessory package-name candidates and inventory
+  the selected weapon pair.
+- [ ] Identify accessory and secondary-model packages containing attachable
+  assets using evidence beyond names.
+- [x] Resolve or explicitly report missing and ambiguous `.skin -> .bm -> .36t`
+  dependencies for selected diagnostic assets using the existing
+  case-insensitive rules.
 - [x] Preserve archive/member occurrence locators, hashes, format profiles,
   material limitations, and unresolved dependencies.
 - [ ] Recover character/loadout-to-asset relationships and attachment-local
@@ -513,7 +523,7 @@ back, effect, or accessory socket.
 ### B3. Blender attachment representation
 
 - [x] Import each diagnostic attachment as a separate collection so its source
-  identity and local transform remain independent from the character mesh.
+  identity and preview transform remain independent from the character mesh.
 - [ ] Create bone parenting or a constraint only when both the socket and
   local transform are evidence-backed.
 - [x] Preserve source occurrence identity, asset hashes, package members, and
@@ -549,7 +559,7 @@ assigned.
   relationship to the base tracks.
 - [ ] Classify the seven non-orthonormal-bind payloads without weakening the
   strict affine profile.
-- [ ] Investigate the 115 unsupported marker-2 `.bm` headers, 21 unsupported
+- [ ] Investigate the 115 unsupported `.bm` headers, 21 unsupported
   mesh records, and 21 weight streams without bone indices.
 - [ ] Keep marker-1 models on the static path unless skeletal evidence proves
   otherwise.

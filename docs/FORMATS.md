@@ -351,8 +351,8 @@ recomp `bc062b2b7b148ae5f53cf14bfc69464f1ada2d37`; current changes were
 validated on top and are not included in those hashes. They are not release
 pins.
 The report tool and snapshot are source-checkout files and
-are not shipped in the extension ZIP. See [the release procedure](RELEASE.md)
-for the byte-comparison command and remaining gates.
+are not shipped in the extension ZIP. Remaining release gates are tracked in
+the [roadmap](ROADMAP.md#continuous-integration-and-release).
 This character and attachment inventory is not a complete release, writer,
 staging, visual, or in-game gate.
 

@@ -16,10 +16,11 @@ The active work is:
 4. multi-character deformation validation.
 
 All supported source clips can be imported through none, representative,
-selected-index/range, or all-clip modes. Neutral `Clip_###` labels remain in
-use until semantic names are proven. Signal vocabulary does not create
-timeline markers without concrete records linked to package members and clip
-indices.
+selected-index/range, or all-clip modes. Selected and all-clip Actions use
+neutral `Clip_###` labels; representative Actions currently include
+metric-selected candidate-role labels. Semantic names remain unproven. Signal
+vocabulary does not create timeline markers without concrete records linked to
+package members and clip indices.
 
 Map import remains supported and regression-tested at the 0.13.0 baseline.
 New map-format expansion is deferred unless it fixes a regression, unblocks
@@ -39,8 +40,8 @@ candidates, and 67 unique animation payloads. It is aggregate evidence, not a
 complete release corpus. Blender 5.2.2 synthetic source/save-reopen testing
 has passed, while the private deformation comparison remains
 `preview-regression-only`. Neither result approves the candidate for release.
-The exact recorded checks, hashes, pins, and limitations are maintained in the
-[release procedure](RELEASE.md) and [roadmap](ROADMAP.md).
+The recorded evidence and remaining gates are summarized in the
+[roadmap](ROADMAP.md).
 
 ## Read-only implementation status
 
@@ -148,8 +149,13 @@ profile:
 ```
 
 The wrapper currently requires exactly Blender 5.2.2. The
-[release procedure](RELEASE.md) adds the separate local ZIP build,
-source/archive verification, and isolated installed-extension test.
+[ZIP build guide](RELEASE.md) covers building and verifying a local archive.
+To test the installed extension in an isolated profile, build the ZIP and run:
+
+```powershell
+& .\tools\test_blender.ps1 -BlenderPath '<path-to-blender.exe>' `
+  -ArchivePath '.\dist\n3_asset_tools-<version>.zip'
+```
 
 Inspect a local loose asset without Blender:
 
