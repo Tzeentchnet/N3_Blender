@@ -20,9 +20,9 @@ snapshot contains aggregate counts and hashes, not retail payloads.
 ## What goes in the ZIP
 
 The manifest has a literal list of individual shipped files: the add-on
-entry point, its Python modules, `LICENSE`, `README.md`, and six shipped
-documents under `docs/`: 44 explicit paths. Blender 5.2 adds
-`blender_manifest.toml` **implicitly**, for 45 archive members; do not add it
+entry point, its Python modules, `LICENSE`, `README.md`, and seven shipped
+documents under `docs/`: 45 explicit paths. Blender 5.2 adds
+`blender_manifest.toml` **implicitly**, for 46 archive members; do not add it
 to `[build].paths`. The shipped documents include the detailed
 [runtime animation](RUNTIME-ANIMATION.md), [root motion](ROOT-MOTION.md), and
 [attachment evidence](ATTACHMENT-EVIDENCE.md) records. Tests, tooling,
@@ -57,10 +57,10 @@ on 3 November 2026 checked add-on commit
 `ubuntu-24.04` and `windows-2022`, concluded `success` and each ran 316 tests
 with `OK`. The run-artifacts API returned `total_count: 0`; the workflow has
 no upload or release step. That run checked 41 archive members; the subsequent
-42-member contract included `n3_blender/signals.py`. The current 45-member
-contract additionally includes the attachment preview modules and
-`n3_blender/signal_capture.py`. This historical run covers that commit only,
-not subsequent changes.
+42-member contract included `n3_blender/signals.py`. The current 46-member
+contract additionally includes the attachment preview modules,
+`n3_blender/signal_capture.py`, and this development status guide. This
+historical run covers that commit only, not subsequent changes.
 
 Each fresh runner compiles Python, runs the complete synthetic unit suite,
 checks the manifest and local repository consistency, builds a disposable CI
@@ -79,8 +79,8 @@ staging, in-game, or release acceptance gate.
 
 **Observed, latest local lane:** system Python 3.12.10 and Blender's bundled
 Python 3.13.13 each passed 456 synthetic tests without launching Blender.
-The source manifest currently checks 44 explicit paths and the implicit
-manifest, 45 archive files in total, with nine import registrations and zero
+The source manifest currently checks 45 explicit paths and the implicit
+manifest, 46 archive files in total, with nine import registrations and zero
 exports. This integration lane began from clean base revisions add-on
 `fd27105854501f2edd701c71f01a9578b78a53bd` and recomp
 `bc062b2b7b148ae5f53cf14bfc69464f1ada2d37`. Current changes were validated
@@ -423,11 +423,11 @@ Expected: compilation is silent on success and each test run ends with
 hosted commit; 456 per interpreter in the latest local lane; the count can
 change with the suite). For the current manifest:
 
-- `Manifest OK: n3_asset_tools 0.14.1; 45 archive files including the implicit manifest`
+- `Manifest OK: n3_asset_tools 0.14.1; 46 archive files including the implicit manifest`
 - `OK: add-on links, version, read-only claims, and nine import registrations`
   and `OK: recomp baseline parity and authoritative receipt schema`
 - `CI candidate OK (not a release): <local candidate path>; SHA-256 <hash>`
-- `Archive OK: 45 files match the source; SHA-256 <same candidate hash>`
+- `Archive OK: 46 files match the source; SHA-256 <same candidate hash>`
 
 The paths and hashes are produced locally, not literal output placeholders.
 No unexpected member, link, encrypted file, CRC failure, or byte mismatch is
@@ -441,7 +441,7 @@ any Blender other than 5.2.2, supplies `--background --factory-startup
 --python-exit-code 1`, clears Python overrides, and puts all Blender user
 resources, extensions, and scratch files in an isolated profile under ignored
 `dist/`. It removes only the profile it created. Each wrapper command reports
-`Manifest OK: n3_asset_tools 0.14.1; 45 archive files including the implicit manifest`
+`Manifest OK: n3_asset_tools 0.14.1; 46 archive files including the implicit manifest`
 and `Using Blender 5.2.2 with an isolated profile`, in addition to its
 step-specific markers below.
 
@@ -462,7 +462,7 @@ This checks the synthetic source import and save/reopen regression.
 & .\tools\test_blender.ps1 -BlenderPath $Blender -BuildArchive
 ```
 
-Expected: no error, `Archive OK: 45 files match the source; SHA-256 <release hash>`,
+Expected: no error, `Archive OK: 46 files match the source; SHA-256 <release hash>`,
 and `Blender ZIP build and source/archive check passed: <local release ZIP path>`.
 The wrapper refuses to overwrite an existing versioned ZIP.
 
@@ -473,7 +473,7 @@ python -B tools\check_extension_archive.py $ReleaseZip
 Assert-NativeSuccess 'Final release archive check'
 ```
 
-Expected: exit `0` and `Archive OK: 45 files match the source; SHA-256 <same release hash>`.
+Expected: exit `0` and `Archive OK: 46 files match the source; SHA-256 <same release hash>`.
 
 #### Isolated install and save/reopen
 
@@ -481,7 +481,7 @@ Expected: exit `0` and `Archive OK: 45 files match the source; SHA-256 <same rel
 & .\tools\test_blender.ps1 -BlenderPath $Blender -ArchivePath $ReleaseZip
 ```
 
-Expected: no error; the initial archive check reports the same 45 files and
+Expected: no error; the initial archive check reports the same 46 files and
 release hash; `N3 operator contract passed: 9 imports, 0 exports` appears
 twice; and the final marker is
 `N3 isolated ZIP install, synthetic import, and save/reopen gate passed`.

@@ -18,26 +18,33 @@ advance without mixing unrelated format hypotheses into the same milestone.
 No exporter or native writer is enabled. The writer gates in the recomp
 project's `BLENDER-MODDING.md` remain unchanged.
 
-The prioritized, checkable execution list is maintained in
-[the work queue](https://github.com/Tzeentchnet/N3_Blender/blob/main/TODO.md).
-This roadmap remains the evidence and acceptance contract.
+This roadmap is both the prioritized execution queue and the evidence and
+acceptance contract.
+
+### Priority and status
+
+- **P0** - current milestone or prerequisite;
+- **P1** - next coverage or correctness milestone;
+- **P2** - deferred research;
+- **P3** - writer/export work blocked by earlier evidence;
+- checked items are validated baselines and remain regression-tested.
 
 ## Established baseline
 
 The current read-only implementation already provides:
 
-- strict package-backed character meshes, bone palettes, weights, armatures,
+- [x] Strict package-backed character meshes, bone palettes, weights, armatures,
   materials, bind poses, and animation tracks;
-- explicit exact-stem and numeric-suffix animation linkage across all 3,121
+- [x] Explicit exact-stem and numeric-suffix animation linkage across all 3,121
   character candidates in the owned corpus;
-- 105 candidates passing the current complete model/palette/animation gate;
-- no, representative, selected-index/range, and all-source-clip Action modes;
-- one validated 75-bone character profile with all 162 source clips persisted
+- [x] 105 candidates passing the current complete model/palette/animation gate;
+- [x] No, representative, selected-index/range, and all-source-clip Action modes;
+- [x] One validated 75-bone character profile with all 162 source clips persisted
   as ordered Actions;
-- terrain geometry and layered material previews;
-- auxiliary terrain grids, prop placement, navigation, static camera-state
+- [x] Terrain geometry and layered material previews;
+- [x] Auxiliary terrain grids, prop placement, navigation, static camera-state
   previews, and prop-attribute diagnostics;
-- source hashes, format profiles, preserved unknown data, and Blender
+- [x] Source hashes, format profiles, preserved unknown data, and Blender
   save/reopen tests.
 
 These are importer capabilities, not writer invariants.
@@ -47,8 +54,8 @@ These are importer capabilities, not writer invariants.
 The source manifest is `0.14.1`, an ungated candidate extending the historical
 `0.14.0` read-only baseline. The latter had eight imports; current source has
 nine imports, zero exports, no native writer, and no recomp receipt consumer.
-The current manifest lists 44 explicit paths and the implicit manifest makes
-45 archive files. The aggregate-only version-1 snapshot
+The current manifest lists 45 explicit paths and the implicit manifest makes
+46 archive files. The aggregate-only version-1 snapshot
 `docs\snapshots\character-animation-0.14.0.json` has SHA-256
 `dfebfcd60b38d090b6cca0d36ffc8286712714d3be0ceacc308946563b28240a`.
 Two private `--check` runs matched the 36-pair, 3,121-candidate baseline with
@@ -97,21 +104,63 @@ traces. Detailed tolerances, hashes and candidate limitations are in the linked
 records. The hosted CI result above is synthetic packaging evidence, not
 release acceptance.
 
-## Active animation work
+## P0 - Foundation reproducibility and release readiness
+
+### Corpus and repository alignment
+
+- [x] Provide a pure-Python character/animation corpus report containing only
+  aggregate counts, hashes, profiles, and stable rejection reasons.
+- [x] Cover candidate linkage, shared animation members, unreferenced `.ba`
+  members, bone/clip/key totals, fixed-field padding, and unsupported profiles.
+- [x] Keep a machine-readable, non-retail aggregate snapshot so parser changes
+  produce reviewable comparisons.
+- [x] Cover every stable private-corpus rejection category with a focused
+  synthetic fixture.
+- [x] Keep the recomp documentation authoritative for repository boundaries,
+  staging, receipt ownership, writer gates, and content rules.
+- [x] Check local and shipped documentation links, version alignment, operator
+  count, and read-only/export claims.
+- [x] Keep release ZIPs local-only and exclude `dist/` from source control.
+
+The recorded corpus command, snapshot hashes, rejection counts, and clean-pin
+requirements are maintained in the [release procedure](RELEASE.md) and
+[format notes](FORMATS.md).
+
+### Continuous integration and release
+
+- [x] Run pure-Python tests, compilation, manifest validation, and archive
+  checks in CI.
+- [x] Verify the configured workflow on a hosted push without uploading an
+  artifact.
+- [x] Document the exact local release commands and expected outputs.
+- [x] Keep Blender 5.2.2 source/save-reopen and isolated-install validation as
+  pinned local gates unless a trustworthy matching CI runtime is available.
+- [ ] Run the `0.14.1` Blender 5.2.2 source/save-reopen, Blender-built ZIP, and
+  isolated-install release gates against clean pinned inputs after all
+  applicable corpus prerequisites pass.
+- [ ] If private GitHub release publication is ever proposed, make that policy
+  decision separately; the current policy prohibits uploads and attachments.
+
+**Exit gate:** ordinary regressions fail in CI, both repositories describe the
+same baseline, and the Blender-specific release sequence passes on clean
+pinned inputs without weakening any corpus, visual, runtime, writer, or
+content gate.
+
+## P0 - Active animation work
 
 ### A1. Character-animation corpus inventory
 
 **Status: completed for the 0.14.0 read profile.**
 
-- Inventory every paired `*_char_res.pak` / `*_char_tex.pak` candidate that
+- [x] Inventory every paired `*_char_res.pak` / `*_char_tex.pak` candidate that
   has a marker-2 model, descriptor, animation member, and complete required
   textures.
-- Parse each candidate with the strict character `.ba` profile or retain a
+- [x] Parse each candidate with the strict character `.ba` profile or retain a
   stable, specific rejection reason.
-- Record aggregate bone, clip, frame, translation-key, rotation-key,
+- [x] Record aggregate bone, clip, frame, translation-key, rotation-key,
   scale-key, hierarchy, and opaque-field statistics without copying retail
   payloads into the repository.
-- Identify shared and variant animation profiles before broadening parser
+- [x] Identify shared and variant animation profiles before broadening parser
   bounds.
 
 **Exit gate:** every candidate in the owned corpus is classified
@@ -128,15 +177,15 @@ unsupported, and 105 complete candidates pass the current Blender import gate.
 **Status: completed for the historical 0.14.0 Blender 5.2.2 baseline; the
 0.14.1 source/save-reopen release gate has not been rerun.**
 
-- Keep the current representative idle/locomotion/action candidates as a
+- [x] Keep the current representative idle/locomotion/action candidates as a
   convenience mode.
-- Add bounded selection by source clip index and an explicit opt-in mode for
+- [x] Add bounded selection by source clip index and an explicit opt-in mode for
   importing all clips.
-- Use deterministic neutral names such as `Clip_000` until original semantic
+- [x] Use deterministic neutral names such as `Clip_000` until original semantic
   names are proven.
-- Preserve source clip index, frame count, key counts, track mode, source
+- [x] Preserve source clip index, frame count, key counts, track mode, source
   identity, and all timing limitations on every Action.
-- Keep one source frame mapped to one Blender frame until source timing is
+- [x] Keep one source frame mapped to one Blender frame until source timing is
   established.
 
 **Exit gate:** imported Action counts, frame ranges, and source metadata match
@@ -151,19 +200,38 @@ scene.
 
 **Status: active.**
 
-- Determine what track mode `2` means at runtime instead of assuming Blender
-  linear interpolation is exact.
-- Search engine data and runtime evidence for source frame rate, clip naming,
-  loop flags, transitions, and event markers.
-- Separate locomotion root displacement from in-place body motion only after
-  the source convention is proven.
-- Preserve root motion as source data even when a preview mode optionally
-  extracts it.
-- Do not synthesize NLA tracks, transitions, or event markers from motion
+#### Runtime timing and evaluator
+
+- [ ] Prove the source frame rate and whether `frame_count` is a duration,
+  sample count, or exclusive end frame.
+- [ ] Determine track mode `2` translation, rotation, and scale interpolation
+  at integer and subframe times.
+- [ ] Determine quaternion normalization, sign/canonicalization, and
+  shortest-path behavior.
+- [ ] Determine the exact ordering and effect of repeated keys at one frame.
+- [ ] Identify loop flags, transition metadata, first/last-frame rules, and
+  clip completion behavior.
+- [ ] Record discriminating evidence from more than one character and
+  animation profile.
+- [ ] Replace the `source_fps_unverified` preview hint only after the runtime
+  convention is proven.
+- [x] Reconcile route-v4 provenance across the recomp and add-on analyzers
+  while retaining explicitly unverified historical routes.
+- [ ] Validate the live hook ABI and actor/instance/BA identity, then obtain
+  loss-free actor-bound captures for at least two identified profiles.
+- [ ] Do not synthesize NLA tracks, transitions, or event markers from motion
   metrics.
-- Use the recovered 27 animation-type and 42 AniTool signal-kind schemas only
-  as vocabulary until their runtime payload and exact package/member/clip
-  linkage are proven.
+
+#### Root motion
+
+- [x] Inventory root-bone translation and rotation behavior across every
+  strict animation profile.
+- [ ] Distinguish locomotion displacement from ordinary body/root pose data.
+- [ ] Prove whether the runtime consumes, removes, accumulates, or resets root
+  motion at loop boundaries.
+- [ ] Preserve original root motion in every import mode.
+- [ ] Add an optional Blender preview or extraction mode only after the source
+  convention is proven.
 
 **Exit gate:** representative clips from multiple characters agree with
 runtime timing and interpolation evidence, including first/last-frame and loop
@@ -322,23 +390,89 @@ approved, even when bone thresholds pass. The separate synthetic Blender
 Action-switch/save-reopen and detached-preview smokes passed; neither proves
 private visual or runtime behavior.
 
-Remaining gates:
+Execution checklist:
 
-- Extend the private Blender comparison to justified units and separately
-  approved vertex thresholds, rest/bind behavior, repeated evaluation and
-  representative viewpoints.
-- Validate private Action switching and save/reopen without treating an
+- [x] Define a hash-identified six-pair validation matrix covering different
+  bone counts and palette layouts without promoting shared-member rejections.
+- [x] Measure all 54 selected private Blender samples against the independent
+  oracle and retain the preview-only approval state.
+- [ ] Add an eligible shared-`.ba` deformation case if a separately supported
+  model profile becomes available.
+- [ ] Extend the comparison to justified units and separately approved vertex
+  thresholds, rest/bind behavior, repeated evaluation, and representative
+  viewpoints.
+- [ ] Validate private Action switching and save/reopen without treating an
   endpoint as a proven loop boundary; synthetic smoke is not that gate.
-- Establish timing, interpolation, duplicate-key, scale, coordinate, and
-  deformation behavior against runtime and isolated in-game evidence. Retain
-  explicit failures for missing palette bones, singular binds, unsupported
-  track modes, and malformed keys.
+- [ ] Validate repeated-frame keys visually only after runtime semantics are
+  established.
+- [ ] Establish timing, interpolation, scale, coordinate, and deformation
+  behavior against runtime and isolated in-game evidence.
+- [ ] Keep missing palette bones, singular binds, unsupported track modes, and
+  malformed keys as explicit failures.
+- [ ] Revisit the seven non-orthonormal-bind payloads only under a separately
+  proven matrix profile.
 
 **Exit gate:** representative characters remain undistorted across rest poses
 and multiple clips, with measurable matrix and skinning regressions, and the
 separate runtime/visual evidence requirements remain satisfied.
 
-## Active attachment work
+### A5. Animation signals and semantic linkage
+
+**Status: bounded source readers complete; runtime linkage and Blender
+representation blocked.**
+
+#### Runtime linkage
+
+- [ ] Trace runtime references to the 42 AniTool signal kinds and their
+  parameter layouts.
+- [ ] Search `.ba` trailing profiles, other package members, character/state
+  data, and runtime tables for bounded signal records.
+- [ ] Identify record counts, offsets, byte order, frame/time fields, signal
+  kinds, parameter payloads, and unknown ranges.
+- [ ] Prove the exact character package, animation member, and clip-index
+  linkage.
+- [ ] Determine whether signal frames share the transform-track time base.
+- [x] Keep the 11 trailing `.ba` payloads unsupported until their extra bytes
+  are decoded or explicitly separated from animation signals.
+
+Eighty-five unique AS-101 payloads currently contain 4,300 groups and 18,477
+retained records. Same-family matching produces 86 heuristic BA/AS/INFO
+triples and 18,618 same-index records; these counts are not runtime linkage.
+Two foreground-unowned probes observed no selection, dispatch, or effects.
+The [format evidence](FORMATS.md#animation-types-signals-and-notify-status)
+retains the exact inventory and limitations.
+
+#### Blender representation
+
+- [x] Define typed pure-Python AS-101 and INFO-100 records without `bpy`.
+- [x] Add malformed/bounds tests and redistributable synthetic fixtures.
+- [x] Preserve unknown parameters, opaque ranges, source offsets/hashes, and
+  source bytes in memory without adding a writer.
+- [ ] Add neutrally named timeline markers only for proven records.
+- [ ] Map proven signal kinds to descriptive marker metadata without
+  triggering sounds, particles, damage, weapons, or gameplay behavior.
+- [ ] Keep `n3.animation.notify_markers_assigned = false` for profiles without
+  proven signal linkage.
+
+#### Clip names and animation types
+
+- [ ] Locate the runtime mapping between the 27 animation types, animation
+  indices, and source clip indices.
+- [ ] Determine whether names and types vary by character, loadout, or state.
+- [x] Retain `Clip_###` labels until the mapping is deterministic and
+  ambiguity-safe.
+- [ ] Store recovered semantic labels as metadata separately from stable
+  source indices.
+
+**Exit gate:** at least two independent characters expose matching parsed
+signal records whose runtime effects occur on the predicted clips and frames;
+marker count, frame, type, parameters, and source identity then match those
+records exactly and survive save/reopen.
+
+No record currently has the required runtime linkage, so the importer creates
+no notify markers.
+
+## P0 - Active attachment work
 
 The source graph and [binding investigation](ATTACHMENT-EVIDENCE.md) retain
 44 name-based item candidates and explicit ambiguities. Occurrence inventory
@@ -349,90 +483,197 @@ remain unparented.
 
 ### B1. Attachment evidence inventory
 
-- Inventory bone names and non-deforming helper bones across validated
+- [x] Inventory indexed animation bones and model palettes across validated
   character profiles.
-- Search character, weapon, accessory, effect, descriptor, and package
-  metadata for explicit relationships to those bones.
-- Distinguish a repeated naming pattern from a proven socket meaning.
-- Record candidate sockets and unresolved evidence without parenting objects.
+- [x] Record repeated bone and asset candidates without assigning socket
+  semantics from names alone.
+- [x] Inventory the selected weapon pair, character `.bin` companions,
+  descriptors, effects, and available initialization-table occurrences while
+  keeping unscanned scopes explicit.
+- [ ] Find explicit character/loadout-to-attachment asset relationships.
+- [ ] Recover socket or bone identifiers and attachment-local transforms from
+  format or runtime evidence.
+- [x] Record ambiguous and unresolved relationships without parenting.
 
 Bone names alone are not sufficient evidence for a hand, weapon, shield,
 back, effect, or accessory socket.
 
 ### B2. Attachment asset resolution
 
-- Identify the package families that contain weapon, accessory, and other
+- [x] Identify package families that contain weapon, accessory, and other
   attachable models.
-- Resolve their `.skin -> .bm -> .36t` dependencies with the same
+- [x] Resolve their `.skin -> .bm -> .36t` dependencies with the same
   case-insensitive and ambiguity-safe rules used by existing imports.
-- Recover character/loadout-to-asset relationships and attachment-local
+- [x] Preserve archive/member occurrence locators, hashes, format profiles,
+  material limitations, and unresolved dependencies.
+- [ ] Recover character/loadout-to-asset relationships and attachment-local
   transforms from source data or runtime evidence.
-- Keep ambiguous assets detached and visibly diagnosed.
+- [x] Keep ambiguous assets detached and visibly diagnosed.
 
 ### B3. Blender attachment representation
 
-- Import each attachment as a separate collection so its source identity and
-  local transform remain independent from the character mesh.
-- Create bone parenting or a constraint only when both the socket and local
-  transform are evidence-backed.
-- Preserve source socket identifier, attachment transform, asset hashes,
-  package members, and confidence/limitation metadata.
-- Provide a non-parented diagnostic preview when asset resolution succeeds but
-  socket binding does not.
+- [x] Import each diagnostic attachment as a separate collection so its source
+  identity and local transform remain independent from the character mesh.
+- [ ] Create bone parenting or a constraint only when both the socket and
+  local transform are evidence-backed.
+- [x] Preserve source occurrence identity, asset hashes, package members, and
+  confidence/limitation metadata.
+- [x] Provide a non-parented diagnostic preview when asset resolution succeeds
+  but socket binding does not.
 
-No mesh joining, armature-weight fabrication, or name-only auto-parenting is
-allowed.
+The source socket identifier and attachment-local transform cannot be
+preserved until evidence identifies them. No mesh joining, armature-weight
+fabrication, or name-only auto-parenting is allowed.
 
 ### B4. Animated attachment validation
 
-- Verify that an attached asset follows the intended bone through multiple
+- [ ] Verify that an attached asset follows the intended bone through multiple
   clips without drift, mirroring, scale errors, or basis changes.
-- Test rest pose, first/last frames, looping clips, and clips with large hand
-  or body motion.
-- Save and reopen scenes while retaining collection instances, parent bones,
-  constraints, transforms, and source metadata.
+- [ ] Test rest pose, first/last frames, loops, and clips with large hand or
+  body motion.
+- [ ] Validate more than one character or loadout.
+- [ ] Save and reopen scenes while retaining collection instances, parent
+  bones, constraints, transforms, and source metadata.
 
 **Exit gate:** at least one evidence-backed attachment on more than one
 character or loadout remains correct across representative animations and a
 save/reopen cycle.
 
-## Deferred map work
+The gate is blocked because no socket/local transform or controlled second
+character/loadout case has been proven; no parenting or constraint is
+assigned.
+
+## P1 - Unsupported character and animation profiles
+
+- [ ] Classify the 11 unique `.ba` trailing-data profiles by structure and
+  relationship to the base tracks.
+- [ ] Classify the seven non-orthonormal-bind payloads without weakening the
+  strict affine profile.
+- [ ] Investigate the 115 unsupported marker-2 `.bm` headers, 21 unsupported
+  mesh records, and 21 weight streams without bone indices.
+- [ ] Keep marker-1 models on the static path unless skeletal evidence proves
+  otherwise.
+- [ ] Add a new named profile only after its complete corpus and Blender
+  deformation gates pass.
+
+**Exit gate:** every rejected profile either has a bounded reader with focused
+synthetic tests or retains a stable, documented rejection reason.
+
+## P1 - Models, materials, and textures
+
+- [ ] Prove orientation, scale, normals, UVs, and transforms with
+  representative Fx, Prop, Sky, root, and character in-game references.
+- [ ] Decode remaining `.skin` secondary material structures and effect
+  semantics.
+- [ ] Determine cubemap, volume, array, mip, color-space, and alpha behavior.
+- [ ] Recover tangent and binormal data where verified shaders require them.
+- [ ] Investigate morph targets and dynamic character `.bin` companions.
+- [ ] Keep preview shaders clearly separated from verified runtime material
+  behavior.
+
+**Exit gate:** representative Blender renders agree with captured runtime
+presentation within documented limits while every applicable corpus reader
+continues to pass.
+
+## P2 - Deferred map and level research
 
 The following work is intentionally logged but not active:
 
-1. recover `.BSMAP` sections 4, 7-14, and 18, and determine section 17 beyond
-   its terrain-height cross-check;
-2. prove the exact terrain blend equation, detail UV frequency, and DXT3 alpha
-   roles;
-3. prove section-5 yaw/scale encoding, special-Y meaning, spatial
-   quantization, parent/link behavior, and trailing event grammar;
-4. determine `.NAV` face-flag and trailing-pair meanings;
-5. determine the relationship between `.NAV`, `.BSMAP` section 6, collision,
-   and walkability;
-6. determine `PROPATTR.BSATTR` row orientation, values `0/1/2/5`, and the
-   unassigned per-record integer before applying any footprint or collision;
-7. recover the six `.CAM` category grammars, timing, lens-axis convention, and
-   the two unassigned scalar fields before creating camera Actions;
-8. recover semantic readers for `.set`, `.earth`, and `.mete`;
-9. identify dynamic objects, events, effects, and non-static level
-   relationships needed for a more complete reconstructed level;
-10. revisit map or package writing only after the documented round-trip,
-    reparse, mod-validation, staging, and in-game gates pass.
+- [ ] Recover `.BSMAP` sections 4, 7-14, and 18, and determine section 17 beyond
+  its terrain-height cross-check;
+- [ ] Prove the exact terrain blend equation, detail UV frequency, and DXT3 alpha
+  roles;
+- [ ] Prove section-5 yaw/scale encoding, special-Y meaning, spatial
+  quantization, parent/link behavior, and trailing event grammar;
+- [ ] Determine `.NAV` face-flag and trailing-pair meanings;
+- [ ] Determine the relationship between `.NAV`, `.BSMAP` section 6, collision,
+  and walkability;
+- [ ] Determine `PROPATTR.BSATTR` row orientation, values `0/1/2/5`, and the
+  unassigned per-record integer before applying any footprint or collision;
+- [ ] Recover the six `.CAM` category grammars, timing, lens-axis convention,
+  and the two unassigned scalar fields before creating camera Actions;
+- [ ] Recover semantic readers for `.set`, `.earth`, and `.mete`;
+- [ ] Identify dynamic objects, events, effects, and non-static level
+  relationships needed for a more complete reconstructed level;
+- [ ] Revisit map or package writing only after the documented round-trip,
+  reparse, mod-validation, staging, and in-game gates pass.
 
 Current map readers, Blender adapters, CLI summaries, private-corpus checks,
 and save/reopen regressions remain maintained. A map task may return to active
 work when it fixes a regression, unblocks animation/attachments, or gains new
 structural or runtime evidence.
 
-## Validation and content rules
+## P3 - Constrained writers and mod handoff
+
+No task in this section permits an export operator before every prerequisite
+for its named profile passes.
+
+### Static loose-asset writer first
+
+- [ ] Select the smallest fully understood static `.bm`/`.skin` profile.
+- [ ] Define typed serialization independently from Blender UI code.
+- [ ] Preserve or explicitly block every unknown range and dependency change.
+- [ ] Prove byte-identical unedited round trips across the complete named
+  private corpus.
+- [ ] Reparse edited synthetic and private outputs and validate every count and
+  range invariant.
+- [ ] Reject unsupported topology, attributes, material edits, and limits
+  before writing.
+- [ ] Write atomically only beneath `mods/<id>/files/data/`.
+
+### Animation writer prerequisites
+
+- [ ] Complete timing, interpolation, duplicate-key, loop, root-motion, clip
+  linkage, and signal tasks above.
+- [ ] Define fixed-field padding and all 30 bind-metadata preservation rules.
+- [ ] Decide how absent or constant channels and quaternion signs round-trip
+  without source normalization.
+- [ ] Prove byte-identical unedited round trips across all 49 unique strict
+  `.ba` payloads.
+- [ ] Keep trailing and non-orthonormal profiles blocked until separately
+  supported.
+- [ ] Validate edited output through an isolated in-game route before exposing
+  a writer.
+
+### Receipt, staging, and runtime validation
+
+- [ ] Emit deterministic `n3-blender-export.json` receipts beside `mod.toml`
+  using the recomp's version-1 schema.
+- [ ] Record exact target identity, producer versions, profiles, source/output
+  paths and hashes, capabilities, preservation policy, validation, and
+  limitations.
+- [ ] Run `tools/mods.py validate` and `tools/mods.py stage --replace`.
+- [ ] Verify staged manifests and hashes, then launch with isolated user and
+  cache roots.
+- [ ] Compare an unmodified export against the original route before testing
+  edits.
+- [ ] Coordinate any future receipt consumer with the recomp repository; the
+  current stager deliberately ignores the optional receipt.
+
+### Package writing
+
+- [ ] Do not begin until alignment, compression, duplicate behavior,
+  metadata/checksums, and deterministic reconstruction are proven.
+- [ ] Evaluate whether a runtime overlay is safer than `.pak` repacking.
+
+## Ongoing validation and release checklist
 
 Every active milestone must continue to:
 
-- keep pure codecs independent from `bpy`;
-- use synthetic redistributable fixtures in source control;
-- use retail assets only as private local validation inputs;
-- fail closed on malformed or unsupported data;
-- preserve unknown bytes and unassigned meanings explicitly;
-- run focused unit tests plus Blender background save/reopen checks;
-- verify the complete applicable private corpus before a release;
-- avoid writing into the extraction, recomp-owned output, or `out/game/`.
+- [ ] Keep pure codecs independent from `bpy`.
+- [ ] Add synthetic malformed fixtures for every new boundary and failure.
+- [ ] Use synthetic redistributable fixtures in source control.
+- [ ] Use retail assets only as private local validation inputs.
+- [ ] Fail closed on malformed or unsupported data.
+- [ ] Preserve source hashes, paths, profile versions, unknown bytes, and
+  unassigned meanings explicitly.
+- [ ] Label evidence as observed, inferred, preview-only, or unknown.
+- [ ] Run focused tests, full Python tests, compilation, Blender background
+  save/reopen, corpus validation, source/archive validation, and isolated
+  installation as applicable.
+- [ ] Verify the complete applicable private corpus before a release.
+- [ ] Update `README.md`, `FORMATS.md`, this roadmap, and the extension version
+  for each release.
+- [ ] Confirm no export operator is registered unless a named writer profile
+  has passed every documented gate.
+- [ ] Never write into the extraction, recomp-owned output, or `out/game/`.

@@ -20,6 +20,7 @@ REQUIRED_BUILD_PATHS = (
     "LICENSE",
     "README.md",
     "docs/ATTACHMENT-EVIDENCE.md",
+    "docs/DEVELOPMENT.md",
     "docs/FORMATS.md",
     "docs/RELEASE.md",
     "docs/ROADMAP.md",
