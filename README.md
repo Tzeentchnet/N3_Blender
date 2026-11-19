@@ -60,9 +60,11 @@ and the [roadmap](docs/ROADMAP.md) for current priorities and acceptance gates.
 
 ## Install and release policy
 
-Version `0.14.1` is an ungated candidate, not a completed public release.
-Release ZIPs remain local and are not published by this repository. To try the
-current source, build a local extension archive with Blender 5.2.2.
+Version `0.14.1` is an ungated candidate published as a prerelease, not a
+stable release. A verified candidate ZIP may be published as a GitHub
+prerelease while visual and runtime acceptance gates remain open; publication
+does not approve engine-accurate presentation. To try the current source,
+build an extension archive with Blender 5.2.2.
 
 ### Requirements
 

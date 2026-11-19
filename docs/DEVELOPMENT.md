@@ -28,20 +28,21 @@ animation or attachment work, or has new evidence. The
 [project roadmap](ROADMAP.md) is the single source for milestone order,
 prioritized implementation tasks, and acceptance gates.
 
-## Foundation candidate
+## Foundation prerelease
 
-The manifest identifies `0.14.1` as an ungated candidate, not a completed
-release. Current source registers nine import operators and zero exports. No
-native writer exists, and the recomp does not consume the optional Blender
-receipt.
+The manifest identifies `0.14.1` as an ungated prerelease, not a stable
+release. A source-matching archive may be published as a GitHub prerelease
+without closing the remaining visual, runtime, corpus, or writer gates.
+Current source registers nine import operators and zero exports. No native
+writer exists, and the recomp does not consume the optional Blender receipt.
 
 The selected private character baseline covers 36 package pairs, 3,121
 candidates, and 67 unique animation payloads. It is aggregate evidence, not a
 complete release corpus. Blender 5.2.2 synthetic source/save-reopen testing
 has passed, while the private deformation comparison remains
-`preview-regression-only`. Neither result approves the candidate for release.
-The recorded evidence and remaining gates are summarized in the
-[roadmap](ROADMAP.md).
+`preview-regression-only`. Neither result approves a stable release or
+engine-accurate presentation. The recorded evidence and remaining gates are
+summarized in the [roadmap](ROADMAP.md).
 
 ## Read-only implementation status
 

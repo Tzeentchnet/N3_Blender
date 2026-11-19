@@ -80,10 +80,11 @@ On 19 November, local runs under system Python 3.12.10 and Blender's bundled
 Python 3.13.13 each reported 456 tests with two skipped. A Blender 5.2.2
 synthetic source/save-reopen smoke also passed on the working tree; the
 private preview comparison described below remains `preview-regression-only`.
-Neither result completes release acceptance. ZIPs are local-only.
-Clean-pinned source/save-reopen, a
-Blender-built release archive, isolated installation, complete applicable
-format-corpus, visual, and in-game gates remain open.
+Neither result completes stable release acceptance. A source-matching ZIP may
+be published as a GitHub prerelease when its Blender build, archive check, and
+isolated install pass and its open gates are disclosed. Clean-pinned
+source/save-reopen, complete applicable format-corpus, visual, and in-game
+gates remain open for stable release approval.
 
 ## Closeout evidence matrix
 
@@ -98,7 +99,7 @@ not complete the corresponding runtime or Blender milestone.
 | [Root motion](ROOT-MOTION.md) | **Completed source inventory; runtime blocked:** 49 strict payloads/565 occurrences contain 2,349/30,322 root tracks and 77,820/1,007,015 translation keys; snapshot SHA-256 `9335eeecb6416167979dbfcf21bc1ed441ee466a4b696496e491ebf5822a090b`. | Capture synchronized actor/root/child transforms and actual wrap events on two identified profiles. Consumption, accumulation and reset are unknown; no root extraction is implemented. |
 | [Signals and clips](FORMATS.md#animation-types-signals-and-notify-status) | **Observed, pure codecs:** bounded AS-101/INFO-100 records preserve opaque data and have synthetic bounds tests. Of 18,618 records in 86 heuristic triples, 90 times are at or beyond candidate BA frame counts. Two later probes observed zero selection/dispatch/effect. | Link resolver-selected BA/AS/INFO, actor row and dispatch to an independent effect for two characters. Payload semantics, source FPS and clip names remain unknown; no markers are created. |
 | [Attachments](ATTACHMENT-EVIDENCE.md) | **Observed/inferred:** occurrence inventory v2 retains ambiguity; 44/200 item rows have name-based weapon candidates. The detached, unparented Blender preview passed synthetic save/reopen. Three resolver probes have no actor, lifecycle or synchronized transform, so residuals are unmeasured. | Capture verified equipped and empty/alternate controls with actor/item/member/socket identity and synchronized matrices on two cases. No parenting is inferred. |
-| Release and handoff | **Blocked:** `0.14.1` has nine read-only imports, zero exports, no native writer and `recomp_receipt_consumer = false`; a CI candidate is not a release ZIP. | Establish clean pinned inputs and all applicable corpus gates, then run the release Blender source/save-reopen, Blender-built ZIP and isolated install. Writer, staging, visual and in-game gates require separate evidence. |
+| Release and handoff | **Prerelease distribution permitted; stable release blocked:** `0.14.1` has nine read-only imports, zero exports, no native writer and `recomp_receipt_consumer = false`. | Each prerelease must identify the pushed commit and use the exact Blender-built ZIP that passes source/archive verification and isolated installation. Clean-pinned corpus, writer, staging, visual and in-game gates remain required for stable approval. |
 
 The source checkout holds the three sanitized snapshots and report tools;
 the ZIP ships the evidence documents but not snapshots, tools, or private
@@ -122,7 +123,8 @@ release acceptance.
   staging, receipt ownership, writer gates, and content rules.
 - [x] Check local and shipped documentation links, version alignment, operator
   count, and read-only/export claims.
-- [x] Keep release ZIPs local-only and exclude `dist/` from source control.
+- [x] Mark candidate ZIP publications as GitHub prereleases and exclude
+  `dist/` from source control.
 
 The recorded corpus command, snapshot hashes, and rejection counts are
 maintained in the [format notes](FORMATS.md#character-animation-corpus-and-linkage).
@@ -134,14 +136,15 @@ Release gates require clean pinned inputs and are summarized below.
   checks in CI.
 - [x] Verify the configured workflow on a hosted push without uploading an
   artifact.
-- [x] Document the local ZIP build and verification commands.
+- [x] Document the ZIP build, verification, isolated-install, and GitHub
+  prerelease commands.
 - [x] Keep Blender 5.2.2 source/save-reopen and isolated-install validation as
   pinned local gates unless a trustworthy matching CI runtime is available.
 - [ ] Run the `0.14.1` Blender 5.2.2 source/save-reopen, Blender-built ZIP, and
   isolated-install release gates against clean pinned inputs after all
   applicable corpus prerequisites pass.
-- [ ] If private GitHub release publication is ever proposed, make that policy
-  decision separately; the current policy prohibits uploads and attachments.
+- [x] Permit candidate ZIP uploads only as GitHub prereleases while stable
+  gates remain open; attach the exact verified archive and disclose open gates.
 
 **Exit gate:** ordinary regressions fail in CI, both repositories describe the
 same baseline, and the Blender-specific release sequence passes on clean
