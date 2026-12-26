@@ -55,11 +55,12 @@ These are importer capabilities, not writer invariants.
 
 The `0.14.1` prerelease, published on 19 November 2026, extended the historical
 `0.14.0` read-only baseline. The source manifest is now `0.14.2`, an ungated
-candidate that fixes import safety, path privacy, and documentation without
-changing the read profiles. `0.14.0` had eight imports; current source has
+candidate that fixes import safety, path privacy, model transforms, character
+rigs, and documentation. The file parsers read the same formats, but imported
+models and rigs differ from `0.14.1`. `0.14.0` had eight imports; current source has
 nine imports, zero exports, no native writer, and no recomp receipt consumer.
-The current manifest lists 49 explicit paths and the implicit manifest makes
-50 archive files. The aggregate-only version-1 snapshot
+The current manifest lists 51 explicit paths and the implicit manifest makes
+52 archive files. The aggregate-only version-1 snapshot
 `docs\snapshots\character-animation-0.14.0.json` has SHA-256
 `dfebfcd60b38d090b6cca0d36ffc8286712714d3be0ceacc308946563b28240a`.
 Two private `--check` runs matched the 36-pair, 3,121-candidate baseline with

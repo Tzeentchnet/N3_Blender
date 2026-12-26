@@ -62,8 +62,8 @@ class ManifestContractTests(unittest.TestCase):
         self.assertEqual(manifest.version, self.data["version"])
         self.assertNotIn(check_manifest.MANIFEST_PATH, manifest.build_paths)
         self.assertEqual(manifest.archive_paths[0], check_manifest.MANIFEST_PATH)
-        self.assertEqual(len(manifest.build_paths), 49)
-        self.assertEqual(len(manifest.archive_paths), 50)
+        self.assertEqual(len(manifest.build_paths), 51)
+        self.assertEqual(len(manifest.archive_paths), 52)
         self.assertIn("n3_blender/signal_capture.py", manifest.build_paths)
         self.assertIn("n3_blender/signals.py", manifest.build_paths)
         self.assertIn("n3_blender/attachment_preview.py", manifest.build_paths)
@@ -86,7 +86,9 @@ class ManifestContractTests(unittest.TestCase):
             "docs/RUNTIME-ANIMATION.md",
             "docs/images/n3-character-animation.gif",
             "docs/images/n3-character-import.png",
+            "docs/images/n3-character-rig.png",
             "docs/images/n3-level-import.png",
+            "docs/images/n3-navigation-import.png",
             "docs/images/n3-prop-import.png",
         }
         self.assertEqual(

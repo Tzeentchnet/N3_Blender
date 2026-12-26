@@ -127,17 +127,22 @@ not in the ZIP.
 
 ### Import previews
 
-These captures were produced through Blender 5.2.2's installed-extension
-**File > Import** workflow using a user-supplied extraction. They show the
-current research preview, not engine-verified presentation. `Clip_013` is a
-neutral source index, not a recovered animation name. The game content shown
-belongs to its rights holders and is not covered by this project's license.
+These images were rendered in Blender 5.2.2 from files imported from a
+user-supplied extraction. The meshes, textures, rigs, and poses come from the
+importers. The lighting, cameras, backdrops, and the arrangement of the
+characters and props were added for the pictures, and the bones and navigation
+edges are drawn as solid shapes so they show up in a render. They show the
+current research preview, not engine-verified presentation: clip 004 is a source
+index, not a recovered name, and its playback speed is a guess. The game content
+shown belongs to its rights holders and is not covered by this project's license.
 
-| Character package | Character Action (`Clip_013`) |
+| Character packages | Character Action (clip 004) |
 | :---: | :---: |
-| ![Retail N3 character package import preview](docs/images/n3-character-import.png) | ![Retail N3 character Action preview](docs/images/n3-character-animation.gif) |
-| **Static resource package** | **Level package** |
-| ![Retail N3 static resource package import preview](docs/images/n3-prop-import.png) | ![Retail N3 level package import preview](docs/images/n3-level-import.png) |
+| ![Three characters imported from separate packages](docs/images/n3-character-import.png) | ![Imported knight playing a looping run Action](docs/images/n3-character-animation.gif) |
+| **Skinned mesh and armature** | **Static resource package** |
+| ![Imported knight beside the same pose with its bones drawn on top](docs/images/n3-character-rig.png) | ![Windmill, houses, tent, and trees from one static resource package](docs/images/n3-prop-import.png) |
+| **Level package** | **Level with navigation mesh** |
+| ![Imported castle level with terrain and placed props](docs/images/n3-level-import.png) | ![Imported snow valley level with its navigation mesh in orange](docs/images/n3-navigation-import.png) |
 
 ## Historical read-only baseline
 
