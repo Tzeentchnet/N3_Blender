@@ -1140,7 +1140,8 @@ def main() -> None:
         assert level_instance.instance_type == "COLLECTION"
         assert level_instance.instance_collection is not None
         assert tuple(level_instance.location) == (1.0, -1.0, 1.5)
-        assert abs(level_instance.rotation_euler.z - math.pi / 2) < 1e-6
+        # Packed yaw 64 is a quarter turn clockwise seen from above.
+        assert abs(level_instance.rotation_euler.z + math.pi / 2) < 1e-6
         assert tuple(level_instance.scale) == (1.0, 1.0, 1.0)
         assert level_instance["n3.placement.skin_id"] == 100
         assert level_instance["n3.prop_attribute.available"]

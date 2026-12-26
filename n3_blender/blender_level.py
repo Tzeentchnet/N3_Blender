@@ -32,10 +32,10 @@ from .prop_attribute import PropAttributeRecord
 
 
 LEVEL_BLENDER_PROFILE = (
-    "n3.level.blender-placement-aux-grids-prop-attributes-v3"
+    "n3.level.blender-placement-aux-grids-prop-attributes-v4"
 )
 PLACEMENT_POSITION_PROFILE = "section-5-float3-v1"
-PLACEMENT_YAW_PROFILE = "u8-turns-over-256-inferred-v1"
+PLACEMENT_YAW_PROFILE = "u8-negative-turns-over-256-inferred-v2"
 PLACEMENT_SCALE_PROFILE = "u8-components-over-50-inferred-v1"
 PLACEMENT_PARENT_PROFILE = "metadata-only-unassigned-v1"
 
@@ -304,8 +304,10 @@ def import_level_package(
         yaw_applied = False
         scale_applied = False
         if apply_inferred_transforms:
+            # Positive yaw turns clockwise seen from above; the other way,
+            # diagonal walls and fences stop lining up with their neighbours.
             obj.rotation_euler[2] = (
-                placement.inferred_yaw_turns * math.tau
+                -placement.inferred_yaw_turns * math.tau
             )
             yaw_applied = True
             if 0 not in placement.packed_scale:

@@ -1238,7 +1238,10 @@ them rather than silently dropping records.
 The packed transform interpretation remains **Inferred**:
 
 - the first byte spans all `0..255`, with `0`, `64`, `128`, and `192` common,
-  and is previewed as `byte / 256` turns about source Y;
+  and is previewed as `byte / 256` turns about source Y, clockwise seen from
+  above. The direction is measured: of 506 diagonal wall, fence, and railing
+  pieces in 18 maps that sit next to an identical copy with the same yaw, 467
+  line up with that copy this way round and 4 line up the other way;
 - the final three bytes are equal in 156,000 of 159,450 records (97.8363%),
   strongly supporting XYZ scale. Byte `50` is the most common uniform tuple
   and is previewed as scale `1.0`, so nonzero values use `byte / 50`;
