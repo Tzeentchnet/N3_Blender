@@ -16,6 +16,8 @@ from a copy of the game supplied by the user; no retail assets are included.
 
 ## Features
 
+<img align="right" width="340" src="docs/images/n3-inphyy-render.png" alt="Inphyy mid-swing with her sword, winged armor, and ponytail, rendered in Blender">
+
 - **Rigged characters** - Import paired character packages as skinned meshes,
   materials, armatures, bone weights, and bind poses.
 - **Source animations** - Create representative, selected-index/range, or all
@@ -131,10 +133,14 @@ These images were rendered in Blender 5.2.2 from files imported from a
 user-supplied extraction. The meshes, textures, rigs, and poses come from the
 importers. The lighting, cameras, backdrops, and the arrangement of the
 characters and props were added for the pictures, and the bones and navigation
-edges are drawn as solid shapes so they show up in a render. They show the
-current research preview, not engine-verified presentation: clip 004 is a source
-index, not a recovered name, and its playback speed is a guess. The game content
-shown belongs to its rights holders and is not covered by this project's license.
+edges are drawn as solid shapes so they show up in a render. The render of
+Inphyy beside the feature list uses an imported body, pose, hair, skirt, and
+sword, but the add-on does not join those parts for you: they were attached to
+her rig by hand, the skirt was draped with Blender's cloth simulation, and the
+metal was made shinier. The images show the current research preview, not
+engine-verified presentation: clip 004 is a source index, not a recovered name,
+and its playback speed is a guess. The game content shown belongs to its rights
+holders and is not covered by this project's license.
 
 | Character packages | Character Action (clip 004) |
 | :---: | :---: |

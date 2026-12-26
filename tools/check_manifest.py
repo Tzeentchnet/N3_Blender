@@ -29,6 +29,7 @@ REQUIRED_BUILD_PATHS = (
     "docs/images/n3-character-animation.gif",
     "docs/images/n3-character-import.png",
     "docs/images/n3-character-rig.png",
+    "docs/images/n3-inphyy-render.png",
     "docs/images/n3-level-import.png",
     "docs/images/n3-navigation-import.png",
     "docs/images/n3-prop-import.png",
