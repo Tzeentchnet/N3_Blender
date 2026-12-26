@@ -1,6 +1,6 @@
 {
   "candidate_linkage": {
-    "exact-model-stem": 173,
+    "exact-model-stem": 174,
     "missing": 2798,
     "stripped-numeric-model-stem": 150
   },
@@ -26,9 +26,9 @@
   },
   "complete": true,
   "counts": {
-    "candidates": 3121,
+    "candidates": 3122,
     "descriptors": 3122,
-    "linked_candidates": 323,
+    "linked_candidates": 324,
     "pair_failures": 0,
     "pairs_loaded": 36,
     "shared_member_candidates": 104,
@@ -38,8 +38,7 @@
     "unexpected_errors": 0
   },
   "descriptor_statuses": {
-    "candidate": 3121,
-    "skin-parse": 1
+    "candidate": 3122
   },
   "discovery": {
     "ambiguous": 0,

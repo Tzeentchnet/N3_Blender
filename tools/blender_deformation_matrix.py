@@ -28,7 +28,7 @@ from n3_blender.character import load_character_package_pair  # noqa: E402, RUF1
 from tools import deformation_matrix as oracle  # noqa: E402, RUF100
 
 SNAPSHOT = PROJECT_ROOT / "docs" / "snapshots" / "deformation-matrix-v1.json"
-SNAPSHOT_SHA256 = "accbc98b166999672ea628dd0bb54c33acca51ab858ee380200240f37ec7e28f"
+SNAPSHOT_SHA256 = "d25e357d159cd700c115ba2fca5f5475af609073d5e3ee3c8972d8e44cd97ba3"
 EXPECTED_PROFILES = 6
 EXPECTED_SAMPLES = 54
 REPORT_SCHEMA = "n3.blender-deformation-matrix"

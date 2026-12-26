@@ -40,6 +40,20 @@ class StaticResourceCandidate:
     def dependencies_complete(self) -> bool:
         return not self.unresolved_textures and not self.ambiguous_textures
 
+    @property
+    def unused_unresolved_textures(self) -> tuple[str, ...]:
+        """Missing textures named only outside the declared material passes."""
+        used = {
+            texture.casefold()
+            for skin_pass in self.skin.passes
+            for texture in skin_pass.textures
+        }
+        return tuple(
+            reference
+            for reference in self.unresolved_textures
+            if reference.casefold() not in used
+        )
+
 
 @dataclass(frozen=True)
 class StaticResourceInventory:

@@ -138,6 +138,33 @@ class StaticResourceInventoryTests(unittest.TestCase):
         self.assertEqual(len(inventory.issues), 1)
         self.assertEqual(inventory.issues[0].stage, "model-lookup")
 
+    def test_separates_missing_textures_that_no_pass_uses(self) -> None:
+        resources = parse_pak(
+            make_pak(
+                (
+                    ("Prop.BM", _static_model()),
+                    (
+                        "Prop.SKIN",
+                        make_skin(
+                            model="prop.bm",
+                            textures=("Used.dds",),
+                            pass_tail_references=("used.dds", "older.dds"),
+                        ),
+                    ),
+                )
+            )
+        )
+
+        candidate = inventory_static_resources(
+            resources, parse_pak(make_pak())
+        ).candidates[0]
+
+        self.assertEqual(
+            candidate.unresolved_textures,
+            ("Used.dds", "used.dds", "older.dds"),
+        )
+        self.assertEqual(candidate.unused_unresolved_textures, ("older.dds",))
+
     def test_keeps_malformed_skin_as_explicit_issue(self) -> None:
         resources = parse_pak(
             make_pak((("Broken.SKIN", b"not a skin"),))

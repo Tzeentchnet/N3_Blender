@@ -45,7 +45,7 @@ without closing the remaining visual, runtime, corpus, or writer gates.
 Current source registers nine import operators and zero exports. No native
 writer exists, and the recomp does not consume the optional Blender receipt.
 
-The selected private character baseline covers 36 package pairs, 3,121
+The selected private character baseline covers 36 package pairs, 3,122
 candidates, and 67 unique animation payloads. It is aggregate evidence, not a
 complete release corpus. Blender 5.2.2 synthetic source/save-reopen testing
 has passed, while the private deformation comparison remains

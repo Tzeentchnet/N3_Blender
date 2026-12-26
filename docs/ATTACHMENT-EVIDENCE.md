@@ -59,11 +59,11 @@ are:
 | Selected weapon resource archive | `876ad3f23d96956398543e0ff0acbd78035151ca4b3c67a2071a5865fc39b4f2` | — | — |
 
 The weapon archive has 114 model and 114 descriptor members. The paired
-weapon graph has 908 nodes, 1,517 edges, and 788 dependencies. Of the latter,
-113 descriptor-to-model references resolve, 498 texture references resolve
-after an **inferred** suffix substitution, and 177 effect references are
-missing in the selected lookup scope. One descriptor is rejected by the
-current parser. A missing effect in this scope is not proof that the game
+weapon graph has 908 nodes, 1,526 edges, and 801 dependencies. Of the latter,
+114 descriptor-to-model references resolve, 506 texture references resolve
+after an **inferred** suffix substitution, and 181 effect references are
+missing in the selected lookup scope. The current parser accepts every
+descriptor. A missing effect in this scope is not proof that the game
 lacks that effect, and a resolved reference is not proof of correct rendering.
 
 **Inferred, name-based candidates:** `ItemSkin`, with an inferred `.skin`

@@ -157,8 +157,17 @@ def import_static_resource_library(
             pass_metadata_assigned
         )
         collection["n3.skin.pass.assignment"] = assignment_profile
+        unused_textures = candidate.unused_unresolved_textures
         collection["n3.unresolved.required_textures"] = json.dumps(
-            candidate.unresolved_textures,
+            [
+                reference
+                for reference in candidate.unresolved_textures
+                if reference not in unused_textures
+            ],
+            separators=(",", ":"),
+        )
+        collection["n3.unresolved.unused_textures"] = json.dumps(
+            unused_textures,
             separators=(",", ":"),
         )
         collection["n3.unresolved.optional_environment_textures"] = (
@@ -172,6 +181,8 @@ def import_static_resource_library(
             separators=(",", ":"),
         )
         for reference in candidate.unresolved_textures:
+            if reference in unused_textures:
+                continue
             warnings.append(
                 f"{candidate.name}: required texture "
                 f"{reference!r} is missing"

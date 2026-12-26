@@ -657,16 +657,20 @@ def make_skin(
             f">{len(parameter_values)}f",
             *parameter_values,
         )
-        data += bytes(64)
+        state = bytearray(16)
         for reference in pass_tail_references:
-            data += _sized_ascii(reference)
+            state += _sized_ascii(reference)
         for tail_name, tail_type, tail_values in pass_tail_parameters:
-            data += _sized_ascii(tail_name)
-            data += struct.pack(">I", tail_type)
-            data += struct.pack(
+            state += _sized_ascii(tail_name)
+            state += struct.pack(">I", tail_type)
+            state += struct.pack(
                 f">{len(tail_values)}f",
                 *tail_values,
             )
+        state_size = 20 if version == 0x1003 else 136
+        if len(state) > state_size:
+            raise ValueError(f"Synthetic pass state exceeds {state_size} bytes")
+        data += state.ljust(state_size, b"\0")
     data += struct.pack(">I", 0xFFFFFFFF)
     return bytes(data)
 

@@ -1,0 +1,839 @@
+{
+  "report": {
+    "attachments": {
+      "dependencies": {
+        "candidates_with_ambiguous_texture": 0,
+        "candidates_with_optional_missing": 0,
+        "candidates_with_required_missing": 0,
+        "complete": 114,
+        "incomplete": 0,
+        "optional_references": {
+          "ambiguous": 0,
+          "missing": 0,
+          "resolved": 148
+        },
+        "required_references": {
+          "ambiguous": 0,
+          "missing": 0,
+          "resolved": 358
+        },
+        "resolved_texture_members": 362
+      },
+      "descriptors": {
+        "fingerprint": "96bf5b83a864c305bd994b46b3e730cd083be4cee2d44cdbeeeb926dd5186f7f",
+        "model_lookup": {
+          "ambiguous": 0,
+          "error": 0,
+          "missing": 0,
+          "not-attempted": 0,
+          "resolved": 114
+        },
+        "rows": [
+          {
+            "count": 114,
+            "diagnostic": "none",
+            "gate": "not-attempted",
+            "linkage": "not-applicable",
+            "lookup": "resolved",
+            "optional_missing": false,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          }
+        ],
+        "statuses": {
+          "candidate": 114,
+          "dependency-lookup-error": 0,
+          "model-lookup-error": 0,
+          "model-not-bm": 0,
+          "model-unresolved": 0,
+          "skin-parse": 0
+        }
+      },
+      "member_fingerprint": "3b3b0d1988f886963c129218c5be3dd0ee8a0c317aa936906fbfd23a583c39f5",
+      "members": {
+        "ba": 0,
+        "bin": 0,
+        "bm": 114,
+        "other": 0,
+        "skin": 114,
+        "texture": 225
+      },
+      "pair_failures": {
+        "inventory-unclassified": 0,
+        "resource-format": 0,
+        "resource-io": 0,
+        "resource-unclassified": 0,
+        "texture-format": 0,
+        "texture-io": 0,
+        "texture-unclassified": 0
+      },
+      "pair_fingerprint": "01de5c46289271b87c7bf1afc046510994f9907bd92a2a1b4e8895b6b9d8368a",
+      "pairs_loaded": 1,
+      "static_inventory": {
+        "candidates": 114,
+        "issues": {
+          "model-lookup": 0,
+          "skin-parse": 0,
+          "texture-lookup": 0,
+          "unclassified": 0
+        },
+        "opaque_members": 0,
+        "unpaired_models": 0
+      }
+    },
+    "character": {
+      "animations": {
+        "accepted_occurrence_stats": {
+          "bones": 31817,
+          "clips": 30322,
+          "frame_slots": 1832960,
+          "hierarchy_depth": {
+            "0": 565,
+            "1": 626,
+            "2-3": 3357,
+            "4-7": 6764,
+            "8+": 20505
+          },
+          "hierarchy_edges": 31252,
+          "maximum_hierarchy_depth": 13,
+          "name_padding": {
+            "fields": 31817,
+            "nonzero_bytes": 1987450,
+            "nonzero_fields": 17986,
+            "tail_bytes": 7668786
+          },
+          "parent_padding": {
+            "fields": 31817,
+            "nonzero_bytes": 1913366,
+            "nonzero_fields": 18198,
+            "tail_bytes": 7718690
+          },
+          "repeated_rotation_keys": 39840,
+          "repeated_scale_keys": 0,
+          "repeated_translation_keys": 0,
+          "root_bones": 565,
+          "root_rotation_keys": 961252,
+          "root_scale_keys": 0,
+          "root_translation_keys": 1007015,
+          "rotation_keys": 35943919,
+          "scale_keys": 0,
+          "tracks": 1787317,
+          "tracks_with_repeated_rotation": 39840,
+          "tracks_with_repeated_scale": 0,
+          "tracks_with_repeated_translation": 0,
+          "translation_keys": 3611207
+        },
+        "accepted_unique_stats": {
+          "bones": 3109,
+          "clips": 2349,
+          "frame_slots": 147179,
+          "hierarchy_depth": {
+            "0": 49,
+            "1": 62,
+            "2-3": 290,
+            "4-7": 612,
+            "8+": 2096
+          },
+          "hierarchy_edges": 3060,
+          "maximum_hierarchy_depth": 13,
+          "name_padding": {
+            "fields": 3109,
+            "nonzero_bytes": 194837,
+            "nonzero_fields": 1747,
+            "tail_bytes": 749373
+          },
+          "parent_padding": {
+            "fields": 3109,
+            "nonzero_bytes": 187800,
+            "nonzero_fields": 1779,
+            "tail_bytes": 754486
+          },
+          "repeated_rotation_keys": 3508,
+          "repeated_scale_keys": 0,
+          "repeated_translation_keys": 0,
+          "root_bones": 49,
+          "root_rotation_keys": 74319,
+          "root_scale_keys": 0,
+          "root_translation_keys": 77820,
+          "rotation_keys": 2959561,
+          "scale_keys": 0,
+          "tracks": 156175,
+          "tracks_with_repeated_rotation": 3508,
+          "tracks_with_repeated_scale": 0,
+          "tracks_with_repeated_translation": 0,
+          "translation_keys": 294662
+        },
+        "bone_clip_profiles": [
+          {
+            "bones": 15,
+            "clips": 40,
+            "member_occurrences": 5,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 22,
+            "clips": 24,
+            "member_occurrences": 3,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 22,
+            "clips": 28,
+            "member_occurrences": 2,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 24,
+            "clips": 32,
+            "member_occurrences": 36,
+            "unique_payloads": 2
+          },
+          {
+            "bones": 24,
+            "clips": 50,
+            "member_occurrences": 34,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 24,
+            "clips": 51,
+            "member_occurrences": 34,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 24,
+            "clips": 53,
+            "member_occurrences": 34,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 25,
+            "clips": 26,
+            "member_occurrences": 2,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 26,
+            "clips": 8,
+            "member_occurrences": 3,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 30,
+            "clips": 20,
+            "member_occurrences": 3,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 30,
+            "clips": 45,
+            "member_occurrences": 29,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 30,
+            "clips": 66,
+            "member_occurrences": 32,
+            "unique_payloads": 2
+          },
+          {
+            "bones": 30,
+            "clips": 68,
+            "member_occurrences": 16,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 32,
+            "clips": 40,
+            "member_occurrences": 7,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 32,
+            "clips": 51,
+            "member_occurrences": 40,
+            "unique_payloads": 2
+          },
+          {
+            "bones": 32,
+            "clips": 52,
+            "member_occurrences": 8,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 32,
+            "clips": 61,
+            "member_occurrences": 7,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 63,
+            "clips": 45,
+            "member_occurrences": 3,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 66,
+            "clips": 16,
+            "member_occurrences": 7,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 75,
+            "clips": 2,
+            "member_occurrences": 21,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 75,
+            "clips": 162,
+            "member_occurrences": 21,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 81,
+            "clips": 32,
+            "member_occurrences": 5,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 85,
+            "clips": 30,
+            "member_occurrences": 5,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 91,
+            "clips": 2,
+            "member_occurrences": 28,
+            "unique_payloads": 3
+          },
+          {
+            "bones": 91,
+            "clips": 29,
+            "member_occurrences": 4,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 91,
+            "clips": 32,
+            "member_occurrences": 3,
+            "unique_payloads": 2
+          },
+          {
+            "bones": 91,
+            "clips": 41,
+            "member_occurrences": 4,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 91,
+            "clips": 43,
+            "member_occurrences": 18,
+            "unique_payloads": 3
+          },
+          {
+            "bones": 91,
+            "clips": 44,
+            "member_occurrences": 9,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 91,
+            "clips": 45,
+            "member_occurrences": 22,
+            "unique_payloads": 2
+          },
+          {
+            "bones": 91,
+            "clips": 46,
+            "member_occurrences": 8,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 91,
+            "clips": 97,
+            "member_occurrences": 9,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 91,
+            "clips": 143,
+            "member_occurrences": 12,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 91,
+            "clips": 144,
+            "member_occurrences": 7,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 93,
+            "clips": 2,
+            "member_occurrences": 21,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 93,
+            "clips": 146,
+            "member_occurrences": 21,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 94,
+            "clips": 2,
+            "member_occurrences": 14,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 94,
+            "clips": 117,
+            "member_occurrences": 14,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 96,
+            "clips": 31,
+            "member_occurrences": 13,
+            "unique_payloads": 1
+          },
+          {
+            "bones": 107,
+            "clips": 67,
+            "member_occurrences": 1,
+            "unique_payloads": 1
+          }
+        ],
+        "exclusively_unreferenced_unique_payloads": 25,
+        "linked_candidates": 324,
+        "member_fingerprint": "666b3f0004d8b2b50ef90898f4caf51328190354608caad56d2748df0b7105fd",
+        "member_link_buckets": {
+          "0": 439,
+          "1": 220,
+          "2": 12,
+          "3-4": 2,
+          "5+": 12
+        },
+        "member_link_multiplicity": [
+          {
+            "links": 0,
+            "members": 439
+          },
+          {
+            "links": 1,
+            "members": 220
+          },
+          {
+            "links": 2,
+            "members": 12
+          },
+          {
+            "links": 4,
+            "members": 2
+          },
+          {
+            "links": 6,
+            "members": 12
+          }
+        ],
+        "member_occurrences": 685,
+        "occurrence_profile": {
+          "accepted": 565,
+          "rejections": {
+            "ba-inverse-bind-profile": 63,
+            "ba-trailing-data": 57,
+            "unclassified": 0
+          }
+        },
+        "referenced_members": 246,
+        "referenced_unique_payloads": 42,
+        "shared_members": 26,
+        "unique_payloads": 67,
+        "unique_profile": {
+          "accepted": 49,
+          "rejections": {
+            "ba-inverse-bind-profile": 7,
+            "ba-trailing-data": 11,
+            "unclassified": 0
+          }
+        },
+        "unreferenced_members": 439,
+        "unreferenced_unique_payloads": 26
+      },
+      "candidates": {
+        "deformation": {
+          "animation_bones": 9231,
+          "candidates_with_unweighted_bones": 105,
+          "unweighted_bones": 1249,
+          "unweighted_root_bones": 105,
+          "weighted_bones": 7982,
+          "weighted_root_bones": 0
+        },
+        "dependencies": {
+          "candidates_with_ambiguous_texture": 0,
+          "candidates_with_optional_missing": 1681,
+          "candidates_with_required_missing": 0,
+          "complete": 324,
+          "incomplete": 2798,
+          "optional_references": {
+            "ambiguous": 0,
+            "missing": 2633,
+            "resolved": 0
+          },
+          "required_references": {
+            "ambiguous": 0,
+            "missing": 0,
+            "resolved": 10888
+          },
+          "resolved_texture_members": 7860
+        },
+        "fingerprint": "bdaa892ae57178f2672c4ddc94b2efdb23996ff83c9153c17abf3af439bc0e33",
+        "gate": {
+          "accepted": 105,
+          "not-attempted": 2798,
+          "rejections": {
+            "ba-inverse-bind-profile": 0,
+            "ba-trailing-data": 0,
+            "bm-invalid-mesh-record": 21,
+            "bm-unsupported-header": 115,
+            "bm-weights-without-bone-indices": 21,
+            "character-non-marker-2": 62,
+            "unclassified": 0
+          }
+        },
+        "linkage": {
+          "ambiguous-exact-model-stem": 0,
+          "ambiguous-stripped-numeric-model-stem": 0,
+          "exact-model-stem": 174,
+          "missing": 2798,
+          "stripped-numeric-model-stem": 150
+        }
+      },
+      "companions": {
+        "alignment": {
+          "2048": 0,
+          "4096": 0,
+          "512": 0
+        },
+        "fingerprint": "b0da740263ad76022a8d27b5bc9b58dfee956b7c4b9bc3bd2e940680fced2791",
+        "maximum_printable_run": 49,
+        "member_occurrences": 809,
+        "printable_runs": 127125,
+        "total_bytes": 12611984,
+        "unique_payloads": 94
+      },
+      "descriptors": {
+        "fingerprint": "bdaa892ae57178f2672c4ddc94b2efdb23996ff83c9153c17abf3af439bc0e33",
+        "model_lookup": {
+          "ambiguous": 0,
+          "error": 0,
+          "missing": 0,
+          "not-attempted": 0,
+          "resolved": 3122
+        },
+        "rows": [
+          {
+            "count": 21,
+            "diagnostic": "none",
+            "gate": "bm-unsupported-header",
+            "linkage": "exact-model-stem",
+            "lookup": "resolved",
+            "optional_missing": false,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 34,
+            "diagnostic": "none",
+            "gate": "character-non-marker-2",
+            "linkage": "exact-model-stem",
+            "lookup": "resolved",
+            "optional_missing": false,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 62,
+            "diagnostic": "none",
+            "gate": "accepted",
+            "linkage": "exact-model-stem",
+            "lookup": "resolved",
+            "optional_missing": true,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 18,
+            "diagnostic": "none",
+            "gate": "bm-unsupported-header",
+            "linkage": "exact-model-stem",
+            "lookup": "resolved",
+            "optional_missing": true,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 17,
+            "diagnostic": "none",
+            "gate": "bm-weights-without-bone-indices",
+            "linkage": "exact-model-stem",
+            "lookup": "resolved",
+            "optional_missing": true,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 22,
+            "diagnostic": "none",
+            "gate": "character-non-marker-2",
+            "linkage": "exact-model-stem",
+            "lookup": "resolved",
+            "optional_missing": true,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 1314,
+            "diagnostic": "none",
+            "gate": "not-attempted",
+            "linkage": "missing",
+            "lookup": "resolved",
+            "optional_missing": false,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 1484,
+            "diagnostic": "none",
+            "gate": "not-attempted",
+            "linkage": "missing",
+            "lookup": "resolved",
+            "optional_missing": true,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 72,
+            "diagnostic": "none",
+            "gate": "bm-unsupported-header",
+            "linkage": "stripped-numeric-model-stem",
+            "lookup": "resolved",
+            "optional_missing": false,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 43,
+            "diagnostic": "none",
+            "gate": "accepted",
+            "linkage": "stripped-numeric-model-stem",
+            "lookup": "resolved",
+            "optional_missing": true,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 21,
+            "diagnostic": "none",
+            "gate": "bm-invalid-mesh-record",
+            "linkage": "stripped-numeric-model-stem",
+            "lookup": "resolved",
+            "optional_missing": true,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 4,
+            "diagnostic": "none",
+            "gate": "bm-unsupported-header",
+            "linkage": "stripped-numeric-model-stem",
+            "lookup": "resolved",
+            "optional_missing": true,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 4,
+            "diagnostic": "none",
+            "gate": "bm-weights-without-bone-indices",
+            "linkage": "stripped-numeric-model-stem",
+            "lookup": "resolved",
+            "optional_missing": true,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          },
+          {
+            "count": 6,
+            "diagnostic": "none",
+            "gate": "character-non-marker-2",
+            "linkage": "stripped-numeric-model-stem",
+            "lookup": "resolved",
+            "optional_missing": true,
+            "required_missing": false,
+            "status": "candidate",
+            "texture_ambiguous": false
+          }
+        ],
+        "statuses": {
+          "candidate": 3122,
+          "dependency-lookup-error": 0,
+          "model-lookup-error": 0,
+          "model-not-bm": 0,
+          "model-unresolved": 0,
+          "skin-parse": 0
+        }
+      },
+      "members": {
+        "ba": 685,
+        "bin": 809,
+        "bm": 2033,
+        "other": 0,
+        "skin": 3122,
+        "texture": 4467
+      },
+      "models": {
+        "accepted_unique_payloads": 11,
+        "candidate_occurrence_stats": {
+          "influence_arity": {
+            "1": 112870,
+            "2": 785477,
+            "4": 210466
+          },
+          "influences": 1108813,
+          "maximum_palette_entries": 49,
+          "models": 105,
+          "nonzero_weight_arity": {
+            "1": 845385,
+            "2": 215864,
+            "3": 32058,
+            "4": 15506
+          },
+          "nonzero_weights": 1435311,
+          "palette_entries": 11567,
+          "records": 873,
+          "records_with_palette": 873,
+          "records_with_unused_palette": 0,
+          "unused_palette_entries": 0,
+          "used_palette_entries": 11567,
+          "vertices": 1108813,
+          "weights": 2525688,
+          "zero_weights": 1090377
+        },
+        "member_fingerprint": "09ba8bcbf79493b1152e72c0f7436b49e402f9e49c45d9c7c815e460d81991ff",
+        "member_occurrences": 2033,
+        "unique_payload_stats": {
+          "influence_arity": {
+            "1": 13036,
+            "2": 76638,
+            "4": 21134
+          },
+          "influences": 110808,
+          "maximum_palette_entries": 49,
+          "models": 11,
+          "nonzero_weight_arity": {
+            "1": 84670,
+            "2": 21592,
+            "3": 3189,
+            "4": 1357
+          },
+          "nonzero_weights": 142849,
+          "palette_entries": 1192,
+          "records": 91,
+          "records_with_palette": 91,
+          "records_with_unused_palette": 0,
+          "unused_palette_entries": 0,
+          "used_palette_entries": 1192,
+          "vertices": 110808,
+          "weights": 250848,
+          "zero_weights": 107999
+        },
+        "unique_payloads": 218
+      },
+      "pair_failures": {
+        "inventory-unclassified": 0,
+        "resource-format": 0,
+        "resource-io": 0,
+        "resource-unclassified": 0,
+        "texture-format": 0,
+        "texture-io": 0,
+        "texture-unclassified": 0
+      },
+      "pair_fingerprint": "214a4bc3acf111eaa61e42692c18cb7ddfa0e03a594fd15ea50e7c1cc4d2e2de",
+      "pairs_loaded": 36
+    },
+    "complete": true,
+    "discovery": {
+      "attachment_selection": {
+        "accessory": 0,
+        "explicit": 0,
+        "weapon": 1
+      },
+      "attachments": {
+        "ambiguous": 0,
+        "families": 1,
+        "missing_resource": 0,
+        "missing_texture": 0,
+        "paired": 1,
+        "resource_archives": 1,
+        "texture_archives": 1,
+        "unpaired_resource_archives": 0,
+        "unpaired_texture_archives": 0
+      },
+      "character": {
+        "ambiguous": 0,
+        "families": 36,
+        "missing_resource": 0,
+        "missing_texture": 0,
+        "paired": 36,
+        "resource_archives": 36,
+        "texture_archives": 36,
+        "unpaired_resource_archives": 0,
+        "unpaired_texture_archives": 0
+      },
+      "directories": 1,
+      "invalid_selections": 0,
+      "scan_errors": 0,
+      "skipped_links": 0
+    },
+    "errors": {
+      "animation-members": 0,
+      "attachment-descriptors": 0,
+      "attachment-inventory": 0,
+      "attachment-pairs": 0,
+      "candidate-gates": 0,
+      "character-descriptors": 0,
+      "character-pairs": 0,
+      "companion-members": 0
+    },
+    "profiles": {
+      "animation": "n3.ba.character-v1",
+      "character": "n3.character.inventory-v1",
+      "descriptor": "n3.skin.dependencies-v2",
+      "hierarchy": "bind-composition-v1",
+      "model": "n3.bm.read-v2",
+      "opaque_companion": "n3.binary.forensic-v1",
+      "package": "n3.pak.read-v1",
+      "static_resource": "n3.resource-package.static-v1"
+    },
+    "schema": "n3.character-corpus-report",
+    "unclassified_errors": 0,
+    "version": 1
+  },
+  "schema": "n3.character-corpus-snapshot",
+  "version": 1
+}

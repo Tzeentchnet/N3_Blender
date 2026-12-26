@@ -65,6 +65,43 @@ class SkinTests(unittest.TestCase):
             ("Diffuse.fx", "Specular.fx"),
         )
 
+    def test_ignores_passes_left_over_from_an_earlier_save(self) -> None:
+        current = make_skin(effect="Ambient.fx", textures=("new.dds",))
+        older = make_skin(
+            material_passes=(
+                ("Diffuse.fx", ("old.dds",)),
+                ("Specular.fx", ("older.dds",)),
+            ),
+            parameter_name="MaterialAmbient",
+        )
+        nan = struct.pack(">f", float("nan"))
+        damaged = older.replace(struct.pack(">f", 1.0), nan)
+
+        for leftover in (older[8:], damaged[8:]):
+            # Only the header may name a model, so skip the older one's name.
+            skin = parse_skin(current + leftover[4 + len("test.bm") + 1 :])
+
+            self.assertEqual(
+                [(item.effect, item.textures) for item in skin.passes],
+                [("Ambient.fx", ("new.dds",))],
+            )
+
+    def test_rejects_non_finite_values_in_a_declared_pass(self) -> None:
+        with self.assertRaisesRegex(N3FormatError, "non-finite"):
+            parse_skin(
+                make_skin(parameter_values=(float("nan"), 1.0, 1.0, 1.0))
+            )
+
+    def test_reads_the_smaller_state_block_of_the_older_version(self) -> None:
+        skin = parse_skin(make_skin(version=0x1003))
+
+        self.assertEqual(skin.version, 0x1003)
+        self.assertEqual(skin.passes[0].opaque_tail.size, 24)
+
+    def test_rejects_a_truncated_pass_state_block(self) -> None:
+        with self.assertRaisesRegex(N3FormatError, "parsed 0 material passes"):
+            parse_skin(make_skin()[:-40])
+
     def test_groups_recognized_tail_metadata_by_pass(self) -> None:
         skin = parse_skin(
             make_skin(

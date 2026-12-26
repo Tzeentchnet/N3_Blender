@@ -15,7 +15,6 @@ SKIN_FORMAT_PROFILE = "n3.skin.dependencies-v2"
 SKIN_BYTE_ORDER = "big-endian"
 SKIN_SCAN_RECORD_BUDGET = "skin-scan-record-budget"
 
-_SUPPORTED_VERSIONS = {0x1003, 0x1004}
 _REFERENCE_SUFFIXES = {
     ".bm": "model",
     ".fx": "effect",
@@ -44,6 +43,10 @@ _PARAMETER_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _CUSTOM_PARAMETER_NAME = re.compile(r"^fx_custom[0-9]+$")
 _MAX_FILE_SIZE = 16 * 1024 * 1024
 _MAX_STRING_SIZE = 512
+# Supported versions and the size of the fixed render-state block after every
+# pass. Unused bytes in a block, and anything after the last one, can hold
+# leftovers of an earlier save.
+_PASS_STATE_SIZES = {0x1003: 20, 0x1004: 136}
 
 
 @dataclass(frozen=True)
@@ -168,15 +171,15 @@ def _parameter_at(data: bytes, offset: int) -> SkinParameter | None:
 
 def _pass_at(
     data: bytes,
-    reference: SkinReference,
+    offset: int,
 ) -> SkinPass | None:
-    parsed = _sized_ascii_at(data, reference.offset)
+    parsed = _sized_ascii_at(data, offset)
     if parsed is None:
         return None
     effect, encoded_size = parsed
-    if effect != reference.path:
+    if _reference_kind(effect) != "effect":
         return None
-    cursor = reference.offset + encoded_size
+    cursor = offset + encoded_size
     if cursor + 4 > len(data):
         return None
     texture_count = struct.unpack_from(">I", data, cursor)[0]
@@ -219,8 +222,8 @@ def _pass_at(
         effect=effect,
         textures=tuple(textures),
         parameters=tuple(parameters),
-        offset=reference.offset,
-        encoded_size=cursor - reference.offset,
+        offset=offset,
+        encoded_size=cursor - offset,
         opaque_tail=OpaqueRange(cursor, 0),
     )
 
@@ -278,7 +281,7 @@ def parse_skin(
     if reader.read_u32("SKIN reserved field") != 0:
         raise N3FormatError(f"{label}: unsupported SKIN header")
     version = reader.read_u32("SKIN version")
-    if version not in _SUPPORTED_VERSIONS:
+    if version not in _PASS_STATE_SIZES:
         raise N3FormatError(
             f"{label}: unsupported SKIN version 0x{version:04X}"
         )
@@ -305,7 +308,8 @@ def parse_skin(
 
     references: list[SkinReference] = []
     parameters: list[SkinParameter] = []
-    known_ranges = [(0, reader.offset)]
+    pass_offset = reader.offset
+    known_ranges = [(0, pass_offset)]
 
     def require_scan_capacity() -> None:
         if (
@@ -332,7 +336,11 @@ def parse_skin(
             known_ranges.append((offset, end))
             continue
 
-        parameter = _parameter_at(data, offset)
+        try:
+            parameter = _parameter_at(data, offset)
+        except N3FormatError:
+            # Leftover bytes may decode as NaN; real passes are checked below.
+            continue
         if parameter is not None:
             require_scan_capacity()
             parameters.append(parameter)
@@ -357,18 +365,15 @@ def parse_skin(
             f"{label}: expected exactly one header model reference"
         )
 
-    parsed_passes = []
-    for reference in references:
-        if reference.kind != "effect":
-            continue
-        parsed_pass = _pass_at(data, reference)
-        if parsed_pass is not None:
-            parsed_passes.append(parsed_pass)
-            if max_scan_records is not None and len(parsed_passes) > material_slot_count:
-                raise N3FormatError(
-                    f"{label}: parsed {len(parsed_passes)} material passes; "
-                    f"expected {material_slot_count}"
-                )
+    parsed_passes: list[SkinPass] = []
+    while len(parsed_passes) < material_slot_count:
+        parsed_pass = _pass_at(data, pass_offset)
+        if parsed_pass is None:
+            break
+        pass_offset += parsed_pass.encoded_size + _PASS_STATE_SIZES[version]
+        if pass_offset > len(data):
+            break
+        parsed_passes.append(parsed_pass)
     if len(parsed_passes) != material_slot_count:
         raise N3FormatError(
             f"{label}: parsed {len(parsed_passes)} material passes; "
@@ -382,10 +387,6 @@ def parse_skin(
             if index + 1 < len(parsed_passes)
             else len(data)
         )
-        if end > next_offset:
-            raise N3FormatError(
-                f"{label}: material pass {index} overlaps the next pass"
-            )
         passes.append(
             replace(
                 parsed_pass,

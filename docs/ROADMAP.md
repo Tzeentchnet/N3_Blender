@@ -37,7 +37,7 @@ The current read-only implementation already provides:
 
 - [x] Strict package-backed character meshes, bone palettes, weights, armatures,
   materials, bind poses, and animation tracks;
-- [x] Explicit exact-stem and numeric-suffix animation linkage across all 3,121
+- [x] Explicit exact-stem and numeric-suffix animation linkage across all 3,122
   character candidates in the owned corpus;
 - [x] 105 candidates passing the current complete model/palette/animation gate;
 - [x] No, representative, selected-index/range, and all-source-clip Action modes;
@@ -56,11 +56,12 @@ These are importer capabilities, not writer invariants.
 The `0.14.1` prerelease, published on 19 November 2026, extended the historical
 `0.14.0` read-only baseline. The source manifest is now `0.14.2`, an ungated
 candidate that fixes import safety, path privacy, model transforms, prop
-rotation, character rigs, and documentation. The file parsers read the same
-formats, but imported models, levels, and rigs differ from `0.14.1`. `0.14.0` had eight imports; current source has
+rotation, character rigs, and documentation. It also reads 15 more material
+files, so every prop placed in the 36 levels now imports. The file parsers read
+the same formats, but imported models, levels, and rigs differ from `0.14.1`. `0.14.0` had eight imports; current source has
 nine imports, zero exports, no native writer, and no recomp receipt consumer.
 The current manifest lists 51 explicit paths and the implicit manifest makes
-52 archive files. The aggregate-only version-1 snapshot
+52 archive files. The historical aggregate-only version-1 snapshot
 `docs\snapshots\character-animation-0.14.0.json` has SHA-256
 `dfebfcd60b38d090b6cca0d36ffc8286712714d3be0ceacc308946563b28240a`.
 Two private `--check` runs matched the 36-pair, 3,121-candidate baseline with
@@ -94,8 +95,8 @@ not complete the corresponding runtime or Blender milestone.
 
 | Scope | Status and concrete evidence | Missing gate / next discriminating experiment |
 | --- | --- | --- |
-| Character corpus | **Completed, source classification:** 36 pairs, 3,121 candidates, 67 unique BA payloads; 49 accepted, 11 trailing-data and seven inverse-bind rejections. Snapshot SHA-256 `dfebfcd60b38d090b6cca0d36ffc8286712714d3be0ceacc308946563b28240a`; hierarchy tolerance `1e-3`, worst selected error below `8e-6`. | Complete applicable non-character format-corpus acceptance remains a release prerequisite; never admit rejected profiles through fallback. |
-| Deformation | **Preview-only:** six eligible 75/91/94-bone pairs, 71 candidate occurrences and 54 private Blender samples; snapshot SHA-256 `accbc98b166999672ea628dd0bb54c33acca51ab858ee380200240f37ec7e28f`. Bone preview limits pass; exact per-profile bone and vertex residuals are below. Metre, vertex-threshold and release approval remain false. | Establish units and coordinate conventions, apply justified vertex thresholds, verify visual/runtime deformation and real Action-switch/save/reopen behavior. |
+| Character corpus | **Completed, source classification:** 36 pairs, 3,122 candidates, 67 unique BA payloads; 49 accepted, 11 trailing-data and seven inverse-bind rejections. Current snapshot SHA-256 `a86c062c0c437a66048ec910c5590abfbccbe846192d84d1d23f2f964ad55fa5`; hierarchy tolerance `1e-3`, worst selected error below `8e-6`. | Complete applicable non-character format-corpus acceptance remains a release prerequisite; never admit rejected profiles through fallback. |
+| Deformation | **Preview-only:** six eligible 75/91/94-bone pairs, 71 candidate occurrences and 54 private Blender samples; snapshot SHA-256 `d25e357d159cd700c115ba2fca5f5475af609073d5e3ee3c8972d8e44cd97ba3`. Bone preview limits pass; exact per-profile bone and vertex residuals are below. Metre, vertex-threshold and release approval remain false. | Establish units and coordinate conventions, apply justified vertex thresholds, verify visual/runtime deformation and real Action-switch/save/reopen behavior. |
 | [Runtime evaluator](RUNTIME-ANIMATION.md) | **Observed, bounded:** trace-v3/route-v4 30/40/60 runs resolved one 75-bone/two-clip resource and retained 128 quaternion samples each, but stopped `identity_changed` with losses and no actor binding. Old v4 routes remain accepted as unverified; both readers validate present v4 provenance and apply matching loss/actor-generation correlation gates. | Diagnose post-setup identity and ABI, then capture at least two loss-free actor-bound profiles with a simulation clock and discriminating subframes/boundaries. Residuals are not conformance. |
 | [Root motion](ROOT-MOTION.md) | **Completed source inventory; runtime blocked:** 49 strict payloads/565 occurrences contain 2,349/30,322 root tracks and 77,820/1,007,015 translation keys; snapshot SHA-256 `9335eeecb6416167979dbfcf21bc1ed441ee466a4b696496e491ebf5822a090b`. | Capture synchronized actor/root/child transforms and actual wrap events on two identified profiles. Consumption, accumulation and reset are unknown; no root extraction is implemented. |
 | [Signals and clips](FORMATS.md#animation-types-signals-and-notify-status) | **Observed, pure codecs:** bounded AS-101/INFO-100 records preserve opaque data and have synthetic bounds tests. Of 18,618 records in 86 heuristic triples, 90 times are at or beyond candidate BA frame counts. Two later probes observed zero selection/dispatch/effect. | Link resolver-selected BA/AS/INFO, actor row and dispatch to an independent effect for two characters. Payload semantics, source FPS and clip names remain unknown; no markers are created. |
@@ -173,7 +174,7 @@ content gate.
 deterministically, and no unsupported profile enters Blender through a
 fallback.
 
-The gate passes: 3,121 candidates are classified; 173 use exact animation
+The gate passes: 3,122 candidates are classified; 174 use exact animation
 linkage, 150 use the numeric-suffix fallback, and 2,798 have no link. Forty-nine
 unique `.ba` payloads pass the strict profile, 18 remain explicitly
 unsupported, and 105 complete candidates pass the current Blender import gate.
@@ -263,15 +264,15 @@ The source-only `tools\deformation_matrix.py` uses the public package,
 character, model, and animation readers. The aggregate-only snapshot
 `docs\snapshots\deformation-matrix-v1.json` records hashes and structural
 measurements, not member names, host paths, matrices, vertices, or retail
-bytes. Two runs produced the same 71,919-byte JSON, SHA-256
-`accbc98b166999672ea628dd0bb54c33acca51ab858ee380200240f37ec7e28f`.
+bytes. Two runs produced the same 71,898-byte JSON, SHA-256
+`d25e357d159cd700c115ba2fca5f5475af609073d5e3ee3c8972d8e44cd97ba3`.
 Reproduce its byte-for-byte comparison using an owned corpus:
 
 ```powershell
 python -B tools\deformation_matrix.py '<owned-corpus-root>' --check docs\snapshots\deformation-matrix-v1.json
 ```
 
-In the measured corpus, 36 package pairs contain 3,122 descriptors and 3,121
+In the measured corpus, 36 package pairs contain 3,122 descriptors, all
 resolved candidates. Within the four bone/clip shapes selected for this matrix,
 six distinct animation/model hash pairs pass the complete character parser
 gate. They cover 71 of the 105 candidates that pass it across all shapes:

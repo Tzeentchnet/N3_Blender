@@ -143,7 +143,18 @@ Values used by the bounded reader are big-endian. The observed prefix is:
 The model reference is followed by an observed group count of `1` and a
 material-slot count. Each primary material pass then contains a sized `.fx`
 effect name, a bounded texture-reference array, a bounded named-parameter
-array, and an opaque tail ending at the next primary pass.
+array, and a fixed-size state block: 136 bytes in version `0x1004` and 20 bytes
+in version `0x1003`. The next pass starts directly after that block, and
+`FF FF FF FF` follows the last one.
+
+Some package files continue past that marker, or hold readable names inside a
+state block. These bytes look like leftovers from an earlier, longer save: they
+can repeat whole passes, name textures the game does not ship, or decode as
+non-finite floats. The reader therefore takes exactly the declared number of
+passes from the front of the file and never treats later bytes as passes.
+Of 1,610 distinct `.skin` payloads in the owned corpus, 1,597 parse. The other
+13 are 12 water surfaces and one earth effect with parameters outside the
+recognized families; no level places them.
 
 The reader recognizes only records whose names, type codes, payload sizes, and
 finite float payloads agree with the complete corpus. Observed payload families
@@ -158,7 +169,8 @@ references plus 632 recognized parameter records. Exactly 259 effect records
 parse as primary material passes, matching the summed material-slot counts;
 those primary passes contain 618 parameters in their explicit arrays. The
 remaining 14 recognized parameters occur in four files inside the byte tails
-of their containing primary passes. Two effect and five texture references
+of their containing primary passes, where a tail is every byte up to the next
+pass or the end of the file. Two effect and five texture references
 also occur in pass tails. These records are exposed separately as
 `tailParameters` and `tailReferences`; they are not promoted to invented
 secondary passes or applied to shaders. The reader preserves every unassigned
@@ -292,9 +304,8 @@ clips.
 
 The complete owned package corpus contains 36 paired character resource and
 texture package families. Character resource packages contain 3,122 `.skin`,
-2,033 `.bm`, 809 `.bin`, and 685 `.ba` members. One descriptor is outside the
-strict `.skin` profile, leaving 3,121 deterministic descriptor/model
-candidates.
+2,033 `.bm`, 809 `.bin`, and 685 `.ba` members. Every descriptor passes the
+strict `.skin` profile, giving 3,122 deterministic descriptor/model candidates.
 
 The 685 `.ba` members collapse to only 67 distinct SHA-256 payloads. The
 strict profile accepts 565 member occurrences representing 49 unique payloads
@@ -333,21 +344,24 @@ are not published.
 | Member occurrences | Bone name | 31,817 | 7,668,786 | 17,986 | 1,987,450 |
 | Member occurrences | Parent name | 31,817 | 7,718,690 | 18,198 | 1,913,366 |
 
-The aggregate-only baseline is `docs\snapshots\character-animation-0.14.0.json`.
+The aggregate-only baseline is `docs\snapshots\character-animation-0.14.2.json`.
 Its `n3.character-corpus-snapshot` envelope is schema version `1`, has
 `complete: true`, and has SHA-256
-`dfebfcd60b38d090b6cca0d36ffc8286712714d3be0ceacc308946563b28240a`.
-The `0.14.0` in its filename names the read profile the snapshot was made with.
+`a86c062c0c437a66048ec910c5590abfbccbe846192d84d1d23f2f964ad55fa5`.
+The `0.14.2` in its filename names the read profile the snapshot was made with.
+The older `character-animation-0.14.0.json` is kept as history. It differs only
+through two descriptors that its reader refused, one in a character package and
+one in the weapon package; the current reader accepts both.
 From the source checkout, reproduce the local comparison:
 
 ```powershell
-python -B tools\character_corpus_report.py '<owned-packed-resource-root>' --check docs\snapshots\character-animation-0.14.0.json
+python -B tools\character_corpus_report.py '<owned-packed-resource-root>' --check docs\snapshots\character-animation-0.14.2.json
 ```
 
 Two independent runs returned `match`, no changes, and identical 103-byte
 JSON with SHA-256
 `3b0a36d794e247105482c80952a14a90626630af5b6d6ad23b338f1d2999c02b`.
-The original comparison used recomp commit
+The original `0.14.0` comparison used recomp commit
 `62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`, which is not a release pin.
 The report tool and snapshot are source-checkout files and
 are not shipped in the extension ZIP. Remaining release gates are tracked in
@@ -363,18 +377,18 @@ candidate:
    trailing digits and try `.BA` again;
 3. reject an ambiguous case-insensitive result without trying to bypass it.
 
-Across the 3,121 candidates, 173 resolve by exact model stem, 150 by the
-numeric-suffix fallback, and 2,798 have no linked animation. These 323 links
-target 245 distinct package members. Twenty-six members are shared by multiple
+Across the 3,122 candidates, 174 resolve by exact model stem, 150 by the
+numeric-suffix fallback, and 2,798 have no linked animation. These 324 links
+target 246 distinct package members. Twenty-six members are shared by multiple
 model variants: 12 have two links, two have four links, and 12 have six links.
-The other 440 `.ba` members are not linked by a parsed descriptor/model
+The other 439 `.ba` members are not linked by a parsed descriptor/model
 candidate and remain package inventory rather than silently assigned.
 
-All 323 linked candidates have their required texture dependencies. The
+All 324 linked candidates have their required texture dependencies. The
 current complete marker-2 model, weights, palette, and strict-animation gate
 accepts 105 candidates: 62 exact links and 43 numeric-suffix links. The other
-218 fail explicitly in model parsing/classification (115 unsupported model
-headers, 61 marker-1 models, 21 unsupported mesh records, and 21 weight streams
+219 fail explicitly in model parsing/classification (115 unsupported model
+headers, 62 marker-1 models, 21 unsupported mesh records, and 21 weight streams
 without bone indices). No linked candidate needs an animation-parser fallback.
 
 Inverting each inverse-bind matrix gives a global rest transform. For every
@@ -924,10 +938,10 @@ members or saved graph, produced the following **aggregate observations**:
 | Population | Count |
 | --- | ---: |
 | Descriptor / model / texture member occurrences | 114 / 114 / 225 |
-| Graph nodes / edges / dependency-reference occurrences | 908 / 1,517 / 788 |
-| Resolved model / texture references | 113 / 498 |
-| Effect references missing in the selected resource archive | 177 |
-| Descriptor parser rejections | 1 |
+| Graph nodes / edges / dependency-reference occurrences | 908 / 1,526 / 801 |
+| Resolved model / texture references | 114 / 506 |
+| Effect references missing in the selected resource archive | 181 |
+| Descriptor parser rejections | 0 |
 | Attachment bindings | 0 |
 
 The resource and texture archive SHA-256 values were respectively
@@ -1014,13 +1028,14 @@ marker-1 models are accepted by the static Blender adapter; marker-2 assets
 remain assigned to the rigged-character path.
 
 Across all 36 observed `*_res1_res.pak` level-resource pairs, the inventory
-finds 3,737 valid descriptor/model candidates. Every corresponding model
-parses as marker `1`, totaling 7,849 mesh records and 13,773,449 vertices.
-Forty-seven additional `.skin` members fail the currently proven descriptor
-grammar and remain explicit `skin-parse` issues; no package or resolved model
-fails its bounded reader. Twelve valid candidates retain missing required
-texture references, 43 have unequal model-record/pass counts, and 547 `.bm`
-members have no resolved descriptor. These figures prove bounded inventory
+finds 3,784 valid descriptor/model candidates. Every corresponding model
+parses as marker `1`, totaling 7,964 mesh records and 14,196,335 vertices.
+No descriptor, package, or resolved model fails its bounded reader.
+Twenty-seven candidates name a missing texture, but only outside their declared
+passes, so the importer records those names as
+`n3.unresolved.unused_textures` instead of warning about them. Forty-three have
+unequal model-record/pass counts, and 500 `.bm` members have no resolved
+descriptor. These figures prove bounded inventory
 coverage, not semantic placement or complete texture/shader presentation.
 
 The first complete private-corpus fixture for this profile is
@@ -1229,11 +1244,10 @@ each map. X/Z values are finite and terrain-bounded. Normal Y values track the
 terrain with expected pivot offsets.
 
 The section-15 lists contain 2,867 aggregate active-ID entries. A complete
-model, descriptor, and texture load for every used catalog name resolves
-158,557 placements through the supported marker-1 static profile. The
-remaining 893 placements span 14 catalog skin names whose descriptors cannot
-enter that profile; the Blender importer emits named issue-bearing markers for
-them rather than silently dropping records.
+model, descriptor, and texture load for every used catalog name resolves all
+159,450 placements through the supported marker-1 static profile. If a used
+name could not enter that profile, the Blender importer would emit named
+issue-bearing markers for it rather than silently dropping records.
 
 The packed transform interpretation remains **Inferred**:
 

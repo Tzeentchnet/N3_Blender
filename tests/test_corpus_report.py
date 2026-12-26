@@ -1242,6 +1242,22 @@ class CorpusReportTests(unittest.TestCase):
                         },
                     )
 
+    def test_published_0142_snapshot_is_canonical_and_reads_every_descriptor(
+        self,
+    ) -> None:
+        path = PROJECT_ROOT / "docs" / "snapshots" / "character-animation-0.14.2.json"
+        snapshot = corpus.read_snapshot(path)
+        canonical = (
+            json.dumps(snapshot, sort_keys=True, indent=2, ensure_ascii=True) + "\n"
+        ).encode("ascii")
+        self.assertEqual(path.read_bytes().replace(b"\r\n", b"\n"), canonical)
+
+        for population, count in (("character", 3122), ("attachments", 114)):
+            with self.subTest(population=population):
+                statuses = snapshot["report"][population]["descriptors"]["statuses"]
+                self.assertEqual(statuses["candidate"], count)
+                self.assertEqual(statuses["skin-parse"], 0)
+
     def test_cli_snapshot_match_drift_and_sanitized_invalid_snapshot(self) -> None:
         resource, _texture = self._minimal()
         first = self._cli(self.root, "--snapshot")
