@@ -60,43 +60,40 @@ and the [roadmap](docs/ROADMAP.md) for current priorities and acceptance gates.
 
 ## Install and release policy
 
-Version `0.14.1` is an ungated candidate published as a prerelease, not a
-stable release. A verified candidate ZIP may be published as a GitHub
-prerelease while visual and runtime acceptance gates remain open; publication
-does not approve engine-accurate presentation. To try the current source,
-build an extension archive with Blender 5.2.2.
+Version `0.14.2` is an ungated candidate, not a stable release: imports work,
+but visual and runtime accuracy against the game are still being verified.
+Builds are published as GitHub prereleases.
 
-### Requirements
+### Install in Blender
 
-- Blender 5.2.2
-- Windows PowerShell
-- Python available as `python`
-- A local clone of this repository
+Requires Blender 5.2 or newer. The add-on is tested with Blender 5.2.2 on
+Windows; it is pure Python, but other platforms are untested.
+
+1. Download `n3_asset_tools-<version>.zip` from
+   [Releases](https://github.com/Tzeentchnet/N3_Blender/releases). Do not
+   unzip it.
+2. In Blender, open **Edit > Preferences > Extensions**.
+3. Open the Extensions menu, choose **Install from Disk**, and select the ZIP.
+4. Enable **N3 Asset Tools** if Blender does not enable it automatically.
+5. Open **File > Import** to access the N3 importers.
 
 ### Build a local ZIP
+
+Building requires Windows, exactly Blender 5.2.2, and Python 3.11 or newer
+available as `python`.
 
 ```powershell
 git clone https://github.com/Tzeentchnet/N3_Blender.git
 Set-Location .\N3_Blender
-& .\tools\test_blender.ps1 `
+powershell -ExecutionPolicy Bypass -File .\tools\test_blender.ps1 `
   -BlenderPath '<path-to-blender.exe>' `
   -BuildArchive
 ```
 
-The command checks the manifest, builds `dist\n3_asset_tools-0.14.1.zip`, and
-verifies the archive against the source. The wrapper deliberately refuses to
-overwrite an existing versioned ZIP.
-
-For build requirements and details, see the
-[ZIP build guide](docs/RELEASE.md).
-
-### Install in Blender
-
-1. Open **Edit > Preferences > Extensions**.
-2. Open the Extensions menu and choose **Install from Disk**.
-3. Select the locally built `n3_asset_tools-0.14.1.zip`.
-4. Enable **N3 Asset Tools** if Blender does not enable it automatically.
-5. Open **File > Import** to access the N3 importers.
+The command checks the manifest, builds
+`dist\n3_asset_tools-<version>.zip`, and verifies the archive against the
+source. It deliberately refuses to overwrite an existing versioned ZIP. See
+the [ZIP build guide](docs/RELEASE.md) for details.
 
 ## Using the importers
 
@@ -104,23 +101,37 @@ Choose an importer from **File > Import**, then select the matching loose file
 or package. Package-based importers resolve their required sibling packages
 without writing extracted members to disk.
 
+Keep the original file names, because paired packages are found by suffix:
+
+| To import | Select | Must sit beside it |
+| --- | --- | --- |
+| Character | `*_char_res.pak` | `*_char_tex.pak` |
+| Level, terrain, or static props | `*_res.pak` | matching `*_tex.pak` |
+| Navigation or cameras | the level's `*_res.pak` | nothing |
+
 The character importer defaults to three representative Actions. Choose
 **Selected Indices** and enter zero-based indices or inclusive ranges such as
 `0,2-5`, choose **All Source Clips**, or disable Action creation. Imported
 selected and all-source-clip Actions use stable names such as
 `<candidate> Clip_000`. Representative Actions include metric-selected
 candidate-role labels. Neither naming mode provides recovered game names.
+Representative mode needs at least three clips and a match for each role. If
+an import reports that no preview candidate was found, choose another mode.
 
 The detached attachment importer is a diagnostic workflow. It requires an
 explicit resource/texture pair and occurrence selection, creates an unparented
-preview, and does not infer a socket from names.
+preview, and does not infer a socket from names. The selection JSON it asks for
+comes from the `occurrence_inventory` section printed by
+`tools/attachment_binding_report.py`, which is in the source repository but
+not in the ZIP.
 
 ### Import previews
 
 These captures were produced through Blender 5.2.2's installed-extension
 **File > Import** workflow using a user-supplied extraction. They show the
 current research preview, not engine-verified presentation. `Clip_013` is a
-neutral source index, not a recovered animation name.
+neutral source index, not a recovered animation name. The game content shown
+belongs to its rights holders and is not covered by this project's license.
 
 | Character package | Character Action (`Clip_013`) |
 | :---: | :---: |
@@ -147,9 +158,11 @@ The 0.14.1 baseline exposes nine read-only import operators:
 ## Export boundary
 
 No export operator is registered, and no native N3 writer is implemented.
-Future replacement payloads must remain under the recomp's author-owned mod
-paths and pass its documented writer gates. The current recomp stager
-deliberately does not consume that optional receipt.
+A future exporter would write replacement files into an
+[N3 Recomp](https://github.com/Tzeentchnet/N3-Ninety-Nine-Nights-Recomp) mod
+folder after passing that project's writer checks, and could add a small JSON
+record of what was exported (a "receipt"). The current recomp stager
+deliberately does not consume the optional receipt.
 
 ## Documentation
 
@@ -161,14 +174,29 @@ deliberately does not consume that optional receipt.
 - [Attachment evidence](docs/ATTACHMENT-EVIDENCE.md)
 - [ZIP build guide](docs/RELEASE.md)
 
+## Reporting problems and contributing
+
+Report problems in
+[Issues](https://github.com/Tzeentchnet/N3_Blender/issues). Include the Blender
+version, add-on version, importer, file name, and console output. Do not
+attach game files. For pull requests, see the
+[developer quick start](docs/DEVELOPMENT.md#developer-quick-start); tests must
+use synthetic data only.
+
 ## Asset policy and license
 
 Do not commit or distribute extracted game files, modified retail assets, disc
 images, executable translations, or caches. Imported `.blend` files may
 contain packed decoded textures and must remain local unless every embedded
-asset is independently redistributable.
+asset is independently redistributable. Imported data records package names and
+paths relative to the nearest `data` folder, not full local paths. Files saved
+with version 0.14.1 or earlier can contain full local paths in their custom
+properties.
 
 The add-on source is licensed under [GPL-3.0-or-later](LICENSE).
+
+This is an unofficial fan project. It is not affiliated with or endorsed by
+the developers, publishers, or rights holders of *N3: Ninety-Nine Nights*.
 
 <!-- n3-blender-baseline
 {

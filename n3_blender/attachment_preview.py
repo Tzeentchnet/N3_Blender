@@ -215,7 +215,7 @@ def parse_attachment_selection(value: str) -> AttachmentSelection:
 
     try:
         data = json.loads(value, object_pairs_hook=unique_keys)
-    except (TypeError, json.JSONDecodeError) as error:
+    except (TypeError, json.JSONDecodeError, RecursionError) as error:
         raise ValueError(f"invalid occurrence selection JSON: {error}") from error
     if not isinstance(data, dict) or set(data) != {
         "resource_archive",

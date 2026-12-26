@@ -5,8 +5,12 @@ from pathlib import Path
 
 import bpy
 
-from .blender_import import ImportResult, import_bm
-from .dependencies import DependencyResolution, resolve_dependency
+from .blender_import import ImportResult, import_bm, rollback_on_error
+from .dependencies import (
+    DependencyResolution,
+    list_dependency_files,
+    resolve_dependency,
+)
 from .errors import N3FormatError
 from .identity import game_relative_path
 from .skin import SkinReference, load_skin
@@ -15,6 +19,7 @@ from .skin import SkinReference, load_skin
 def _resolve_reference(
     source_path: Path,
     reference: SkinReference,
+    files: tuple[Path, ...],
 ) -> DependencyResolution:
     replacement_suffix = (
         ".36t" if reference.kind == "texture" else None
@@ -23,6 +28,7 @@ def _resolve_reference(
         source_path,
         reference.path,
         replacement_suffix=replacement_suffix,
+        files=files,
     )
 
 
@@ -35,6 +41,7 @@ def _candidate_labels(
     ]
 
 
+@rollback_on_error
 def import_skin(
     context: bpy.types.Context,
     path: str | Path,
@@ -49,9 +56,11 @@ def import_skin(
         for reference in skin.references
         if reference.kind == "model"
     )
+    dependency_files = list_dependency_files(source_path)
     model_resolution = _resolve_reference(
         source_path,
         model_reference,
+        dependency_files,
     )
     if model_resolution.status != "resolved":
         candidates = ", ".join(
@@ -77,7 +86,9 @@ def import_skin(
         "texture": [],
     }
     for reference in skin.references:
-        resolution = _resolve_reference(source_path, reference)
+        resolution = _resolve_reference(
+            source_path, reference, dependency_files
+        )
         dependency_metadata.append(
             {
                 "kind": reference.kind,

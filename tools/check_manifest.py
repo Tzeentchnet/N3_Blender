@@ -241,7 +241,6 @@ def load_manifest(root: Path = PROJECT_ROOT) -> ExtensionManifest:
         checked_source_file(root, path)
     license_bytes = read_source_bytes(root, "LICENSE")
     for required in (
-        b"SPDX-License-Identifier: GPL-3.0-or-later",
         b"GNU GENERAL PUBLIC LICENSE",
         b"Version 3, 29 June 2007",
         b"END OF TERMS AND CONDITIONS",

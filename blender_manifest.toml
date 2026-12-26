@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "n3_asset_tools"
-version = "0.14.1"
+version = "0.14.2"
 name = "N3 Asset Tools"
 tagline = "Import N3 models, characters, textures, and levels"
 maintainer = "N3 Blender Contributors"

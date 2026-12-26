@@ -6,7 +6,7 @@ from pathlib import Path
 import bpy
 
 from .blender_import import _encode_rgba_png
-from .identity import game_relative_path
+from .identity import game_relative_path, shareable_path
 from .prop_attribute import (
     PackagedPropAttributes,
     PropAttributeRecord,
@@ -51,7 +51,7 @@ def assign_prop_attribute_metadata(
         "100-source-unit-cell-extents-inferred-v1"
     )
     data_block["n3.prop_attribute.unassigned_value"] = (
-        record.unassigned_value
+        f"0x{record.unassigned_value:08X}"
     )
     data_block["n3.prop_attribute.unassigned_value_signed"] = (
         record.unassigned_value_signed
@@ -72,7 +72,9 @@ def assign_prop_attribute_metadata(
     data_block["n3.prop_attribute.grid_runtime_semantics_assigned"] = False
     data_block["n3.prop_attribute.grid_applied"] = False
     data_block["n3.prop_attribute.diagnostic_image"] = image.name
-    data_block["n3.source.container"] = str(packaged.package_path)
+    data_block["n3.source.container"] = shareable_path(
+        packaged.package_path
+    )
     data_block["n3.source.member"] = packaged.entry.name
     data_block["n3.source.sha256"] = packaged.catalog.source_sha256
     normalized_path = game_relative_path(packaged.package_path)

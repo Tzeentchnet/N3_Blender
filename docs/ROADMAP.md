@@ -16,7 +16,9 @@ Further map-format expansion is deferred so animation and attachment work can
 advance without mixing unrelated format hypotheses into the same milestone.
 
 No exporter or native writer is enabled. The writer gates in the recomp
-project's `BLENDER-MODDING.md` remain unchanged.
+project's
+[BLENDER-MODDING.md](https://github.com/Tzeentchnet/N3-Ninety-Nine-Nights-Recomp/blob/main/docs/BLENDER-MODDING.md)
+remain unchanged.
 
 This roadmap is both the prioritized execution queue and the evidence and
 acceptance contract.
@@ -51,8 +53,10 @@ These are importer capabilities, not writer invariants.
 
 ## 0.14.1 foundation validation
 
-The source manifest is `0.14.1`, an ungated candidate extending the historical
-`0.14.0` read-only baseline. The latter had eight imports; current source has
+The `0.14.1` prerelease, published on 19 November 2026, extended the historical
+`0.14.0` read-only baseline. The source manifest is now `0.14.2`, an ungated
+candidate that fixes import safety, path privacy, and documentation without
+changing the read profiles. `0.14.0` had eight imports; current source has
 nine imports, zero exports, no native writer, and no recomp receipt consumer.
 The current manifest lists 49 explicit paths and the implicit manifest makes
 50 archive files. The aggregate-only version-1 snapshot
@@ -64,13 +68,9 @@ byte-identical 103-byte comparison JSON. Of 67 unique animation payloads,
 current inverse-bind profile. See [the format notes](FORMATS.md#character-animation-corpus-and-linkage)
 for the exact command, padding counts, pins, and limitations.
 
-The initial snapshot comparison used recomp HEAD
-`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`; an earlier closeout used
-`74897d56dfc9ed853a752a4ffd853040d63526a4`. This integration lane began from
-clean base revisions add-on `fd27105854501f2edd701c71f01a9578b78a53bd` and
-recomp `bc062b2b7b148ae5f53cf14bfc69464f1ada2d37`. Current changes were
-validated on top and are not included in those hashes; release provenance
-requires separately pinned inputs. The 19 November 2026
+The initial snapshot comparison used recomp commit
+`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`; release provenance requires
+separately pinned inputs. The 19 November 2026
 [hosted push run 44497340271](https://github.com/Tzeentchnet/N3_Blender/actions/runs/44497340271)
 for add-on commit `f3aebc8cd2a150d8215d2b3704d2deb225291f8e` passed on
 `ubuntu-24.04` and `windows-2022`. Each Python 3.13 job reported 456 tests,
@@ -86,7 +86,7 @@ isolated install pass and its open gates are disclosed. Clean-pinned
 source/save-reopen, complete applicable format-corpus, visual, and in-game
 gates remain open for stable release approval.
 
-## Closeout evidence matrix
+## Evidence matrix
 
 Status applies only to the stated evidence scope; a completed inventory does
 not complete the corresponding runtime or Blender milestone.
@@ -98,8 +98,8 @@ not complete the corresponding runtime or Blender milestone.
 | [Runtime evaluator](RUNTIME-ANIMATION.md) | **Observed, bounded:** trace-v3/route-v4 30/40/60 runs resolved one 75-bone/two-clip resource and retained 128 quaternion samples each, but stopped `identity_changed` with losses and no actor binding. Old v4 routes remain accepted as unverified; both readers validate present v4 provenance and apply matching loss/actor-generation correlation gates. | Diagnose post-setup identity and ABI, then capture at least two loss-free actor-bound profiles with a simulation clock and discriminating subframes/boundaries. Residuals are not conformance. |
 | [Root motion](ROOT-MOTION.md) | **Completed source inventory; runtime blocked:** 49 strict payloads/565 occurrences contain 2,349/30,322 root tracks and 77,820/1,007,015 translation keys; snapshot SHA-256 `9335eeecb6416167979dbfcf21bc1ed441ee466a4b696496e491ebf5822a090b`. | Capture synchronized actor/root/child transforms and actual wrap events on two identified profiles. Consumption, accumulation and reset are unknown; no root extraction is implemented. |
 | [Signals and clips](FORMATS.md#animation-types-signals-and-notify-status) | **Observed, pure codecs:** bounded AS-101/INFO-100 records preserve opaque data and have synthetic bounds tests. Of 18,618 records in 86 heuristic triples, 90 times are at or beyond candidate BA frame counts. Two later probes observed zero selection/dispatch/effect. | Link resolver-selected BA/AS/INFO, actor row and dispatch to an independent effect for two characters. Payload semantics, source FPS and clip names remain unknown; no markers are created. |
-| [Attachments](ATTACHMENT-EVIDENCE.md) | **Observed/inferred:** occurrence inventory v2 retains ambiguity; 44/200 item rows have name-based weapon candidates. The detached, unparented Blender preview passed synthetic save/reopen. Three resolver probes have no actor, lifecycle or synchronized transform, so residuals are unmeasured. | Capture verified equipped and empty/alternate controls with actor/item/member/socket identity and synchronized matrices on two cases. No parenting is inferred. |
-| Release and handoff | **Prerelease distribution permitted; stable release blocked:** `0.14.1` has nine read-only imports, zero exports, no native writer and `recomp_receipt_consumer = false`. | Each prerelease must identify the pushed commit and use the exact Blender-built ZIP that passes source/archive verification and isolated installation. Clean-pinned corpus, writer, staging, visual and in-game gates remain required for stable approval. |
+| [Attachments](ATTACHMENT-EVIDENCE.md) | **Observed/inferred:** the occurrence inventory retains ambiguity; 44/200 item rows have name-based weapon candidates. The detached, unparented Blender preview passed synthetic save/reopen. Three resolver probes have no actor, lifecycle or synchronized transform, so residuals are unmeasured. | Capture verified equipped and empty/alternate controls with actor/item/member/socket identity and synchronized matrices on two cases. No parenting is inferred. |
+| Release and handoff | **Prerelease distribution permitted; stable release blocked:** `0.14.2` has nine read-only imports, zero exports, no native writer and `recomp_receipt_consumer = false`. | Each prerelease must identify the pushed commit and use the exact Blender-built ZIP that passes source/archive verification and isolated installation. Clean-pinned corpus, writer, staging, visual and in-game gates remain required for stable approval. |
 
 The source checkout holds the three sanitized snapshots and report tools;
 the ZIP ships the evidence documents but not snapshots, tools, or private
@@ -140,7 +140,7 @@ Release gates require clean pinned inputs and are summarized below.
   prerelease commands.
 - [x] Keep Blender 5.2.2 source/save-reopen and isolated-install validation as
   pinned local gates unless a trustworthy matching CI runtime is available.
-- [ ] Run the `0.14.1` Blender 5.2.2 source/save-reopen, Blender-built ZIP, and
+- [ ] Run the `0.14.2` Blender 5.2.2 source/save-reopen, Blender-built ZIP, and
   isolated-install release gates against clean pinned inputs after all
   applicable corpus prerequisites pass.
 - [x] Permit candidate ZIP uploads only as GitHub prereleases while stable
@@ -181,7 +181,7 @@ unsupported, and 105 complete candidates pass the current Blender import gate.
 
 **Status: clip selection and save/reopen completed for the historical 0.14.0
 Blender 5.2.2 baseline; neutral naming for representative Actions and the
-0.14.1 source/save-reopen release gate remain open.**
+0.14.2 source/save-reopen release gate remain open.**
 
 - [x] Keep the current representative idle/locomotion/action candidates as a
   convenience mode.
@@ -271,8 +271,9 @@ python -B tools\deformation_matrix.py '<owned-corpus-root>' --check docs\snapsho
 ```
 
 In the measured corpus, 36 package pairs contain 3,122 descriptors and 3,121
-resolved candidates. Six distinct animation/model hash pairs meet the current
-complete character parser gate for 71 candidate occurrences:
+resolved candidates. Within the four bone/clip shapes selected for this matrix,
+six distinct animation/model hash pairs pass the complete character parser
+gate. They cover 71 of the 105 candidates that pass it across all shapes:
 
 | Bones / clips | Eligible candidates | Linkage | Records / vertices | Largest palette |
 | --- | ---: | --- | --- | ---: |
@@ -391,7 +392,9 @@ RMS `1.833947507768458e-6` preview units. These are not runtime residuals.
 To repeat in an isolated Blender profile without saving the private scene:
 
 ```powershell
-& .\tools\test_blender.ps1 -PrivateDeformation -CorpusRoot '<owned-packed-resource-root>'
+powershell -ExecutionPolicy Bypass -File .\tools\test_blender.ps1 `
+  -BlenderPath '<path-to-blender.exe>' `
+  -PrivateDeformation -CorpusRoot '<owned-packed-resource-root>'
 ```
 
 The aggregate-only JSON reports `preview-regression-only` and the three false
@@ -485,8 +488,8 @@ no notify markers.
 ## P0 - Active attachment work
 
 The source graph and [binding investigation](ATTACHMENT-EVIDENCE.md) retain
-44 name-based item candidates and explicit ambiguities. Occurrence inventory
-v2 and an explicitly selected detached preview are implemented; synthetic
+44 name-based item candidates and explicit ambiguities. The occurrence
+inventory and an explicitly selected detached preview are implemented; synthetic
 save/reopen passed. No controlled actor/attachment/socket transform has been
 measured, so animated binding and private visual gates remain open. Assets
 remain unparented.

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import bpy
 
-from .blender_import import _convert_vector
-from .identity import game_relative_path
+from .blender_import import _convert_vector, rollback_on_error
+from .identity import game_relative_path, shareable_path
 from .navigation import (
     NavigationTerrainCorrelation,
     PackagedNavigation,
@@ -43,6 +43,7 @@ def _navigation_material(
     return material
 
 
+@rollback_on_error
 def import_navigation_asset(
     context: bpy.types.Context,
     asset: PackagedNavigation,
@@ -183,7 +184,9 @@ def import_navigation_asset(
         )
         data_block["n3.source.sha256"] = navigation.source_sha256
         data_block["n3.source.size"] = navigation.source_size
-        data_block["n3.source.container"] = str(asset.package_path)
+        data_block["n3.source.container"] = shareable_path(
+            asset.package_path
+        )
         data_block["n3.source.member"] = asset.entry.name
         data_block["n3.package.sha256"] = asset.package.source_sha256
         data_block["n3.import.scale"] = scale

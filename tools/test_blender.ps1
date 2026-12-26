@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$BlenderPath = 'D:\Blender Foundation\Blender 5.2\blender.exe',
+    [Parameter(Mandatory = $true)]
+    [string]$BlenderPath,
     [string]$ArchivePath = '',
     [switch]$BuildArchive,
     [switch]$PrivateDeformation,
@@ -10,6 +11,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+if ($ArchivePath) {
+    # .NET resolves relative paths from the process directory, not Set-Location.
+    $ArchivePath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($ArchivePath)
+}
 $dist = Join-Path $projectRoot 'dist'
 
 if ($PrivateDeformation -and (-not $CorpusRoot -or $ArchivePath -or $BuildArchive)) {

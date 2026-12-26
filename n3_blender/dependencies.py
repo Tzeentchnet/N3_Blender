@@ -25,12 +25,29 @@ def _safe_parts(reference: str) -> tuple[str, ...]:
     return path.parts
 
 
+def list_dependency_files(source_path: str | Path) -> tuple[Path, ...]:
+    """List the files searched for one source's dependencies, in stable order."""
+    source = Path(source_path)
+    search_root = data_root(source) or source.parent
+    return tuple(
+        sorted(
+            (path for path in search_root.rglob("*") if path.is_file()),
+            key=lambda path: (
+                path.as_posix().casefold(),
+                path.as_posix(),
+            ),
+        )
+    )
+
+
 def resolve_dependency(
     source_path: str | Path,
     reference: str,
     *,
     replacement_suffix: str | None = None,
+    files: tuple[Path, ...] | None = None,
 ) -> DependencyResolution:
+    """Resolve one reference, reusing ``files`` when resolving several."""
     source = Path(source_path)
     parts = _safe_parts(reference)
     if not parts:
@@ -44,21 +61,9 @@ def resolve_dependency(
     target_relative = "/".join(target_parts).casefold()
     target_name = target_parts[-1].casefold()
 
-    root = data_root(source)
-    search_root = root if root is not None else source.parent
-    files = tuple(
-        sorted(
-            (
-                path
-                for path in search_root.rglob("*")
-                if path.is_file()
-            ),
-            key=lambda path: (
-                path.as_posix().casefold(),
-                path.as_posix(),
-            ),
-        )
-    )
+    search_root = data_root(source) or source.parent
+    if files is None:
+        files = list_dependency_files(source)
 
     exact_keys = {
         "/".join(

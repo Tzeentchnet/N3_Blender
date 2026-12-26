@@ -20,7 +20,12 @@ from .attachment_preview import (
     preview_metadata,
 )
 from .blender_character import _material_metadata, _parameter, _set_image_role
-from .blender_import import _create_mesh_object, create_texture_image
+from .blender_import import (
+    _create_mesh_object,
+    _rollback_data,
+    _snapshot_data,
+    create_texture_image,
+)
 from .errors import N3FormatError
 from .model import MaterialRecord
 from .skin import SkinPass
@@ -37,30 +42,6 @@ class DetachedAttachmentImport:
     images: tuple[bpy.types.Image, ...]
     preflight: AttachmentPreflight
     warnings: tuple[str, ...]
-
-
-def _data_collections() -> dict[str, object]:
-    return {
-        "objects": bpy.data.objects,
-        "collections": bpy.data.collections,
-        "meshes": bpy.data.meshes,
-        "materials": bpy.data.materials,
-        "images": bpy.data.images,
-    }
-
-
-def _snapshot_data() -> dict[str, set[int]]:
-    return {
-        kind: {item.as_pointer() for item in datablocks}
-        for kind, datablocks in _data_collections().items()
-    }
-
-
-def _rollback_data(snapshot: dict[str, set[int]]) -> None:
-    for kind, datablocks in _data_collections().items():
-        for item in tuple(datablocks):
-            if item.as_pointer() not in snapshot[kind]:
-                datablocks.remove(item, do_unlink=True)
 
 
 def _texture_role(reference: str) -> str:

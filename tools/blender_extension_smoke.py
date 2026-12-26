@@ -134,6 +134,10 @@ def test_source() -> None:
         run_name="__main__",
     )
     runpy.run_path(
+        str(PROJECT_ROOT / "tests" / "blender_import_safety_smoke.py"),
+        run_name="__main__",
+    )
+    runpy.run_path(
         str(PROJECT_ROOT / "tests" / "blender_deformation_matrix_smoke.py"),
         run_name="__main__",
     )

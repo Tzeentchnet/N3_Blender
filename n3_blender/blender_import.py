@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import wraps
 import json
 from pathlib import Path
 import struct
+from typing import TypeVar
 import zlib
 
 import bpy
 from mathutils import Matrix
 
-from .identity import game_relative_path
+from .identity import game_relative_path, shareable_path
 from .model import MaterialRecord, MeshRecord, load_bm
 from .texture import TextureImage, load_36t
 
@@ -22,6 +25,56 @@ _GAME_TO_BLENDER = Matrix(
         (0.0, 0.0, 0.0, 1.0),
     )
 )
+
+
+_Import = TypeVar("_Import", bound=Callable)
+
+
+def _data_collections() -> dict[str, object]:
+    return {
+        "objects": bpy.data.objects,
+        "collections": bpy.data.collections,
+        "meshes": bpy.data.meshes,
+        "armatures": bpy.data.armatures,
+        "cameras": bpy.data.cameras,
+        "actions": bpy.data.actions,
+        "materials": bpy.data.materials,
+        "images": bpy.data.images,
+    }
+
+
+def _snapshot_data() -> dict[str, set[int]]:
+    return {
+        kind: {item.as_pointer() for item in datablocks}
+        for kind, datablocks in _data_collections().items()
+    }
+
+
+def _rollback_data(snapshot: dict[str, set[int]]) -> None:
+    for kind, datablocks in _data_collections().items():
+        for item in tuple(datablocks):
+            if item.as_pointer() not in snapshot[kind]:
+                datablocks.remove(item, do_unlink=True)
+
+
+def rollback_on_error(function: _Import) -> _Import:
+    """Remove every datablock a failed import created before re-raising."""
+
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+        snapshot = _snapshot_data()
+        try:
+            return function(*args, **kwargs)
+        except BaseException:
+            _rollback_data(snapshot)
+            raise
+
+    return wrapper
+
+
+def signed_u32(value: int) -> int:
+    """Reinterpret a u32 as i32, the widest integer Blender IDs can store."""
+    return value - 0x100000000 if value > 0x7FFFFFFF else value
 
 
 @dataclass(frozen=True)
@@ -177,7 +230,7 @@ def create_texture_image(
         if normalized_path is not None:
             image["n3.source.path"] = normalized_path
         else:
-            image["n3.source.container"] = str(source_path)
+            image["n3.source.container"] = shareable_path(source_path)
     if source_member is not None:
         image["n3.source.member"] = source_member
     image["n3.texture.packed_format"] = "PNG"
@@ -296,6 +349,7 @@ def _create_mesh_object(
     return obj
 
 
+@rollback_on_error
 def import_bm(
     context: bpy.types.Context,
     path: str | Path,
@@ -328,7 +382,7 @@ def import_bm(
     collection["n3.format.byte_order"] = model.byte_order
     collection["n3.file.header_size"] = model.header_size
     collection["n3.file.header_reserved"] = (
-        model.header_reserved
+        signed_u32(model.header_reserved)
         if model.header_reserved is not None
         else -1
     )

@@ -5,6 +5,7 @@ from enum import IntEnum
 import hashlib
 import math
 from pathlib import Path
+import re
 import struct
 from typing import Iterable
 
@@ -36,8 +37,11 @@ _MATERIAL_TEXTURE_OFFSET = 0x150
 _MATERIAL_TEXTURE_SLOTS = 7
 _MATERIAL_TEXTURE_NAME_SIZE = 0xFF
 _STREAM_TERMINATOR = (0, 0, 999)
-_RECORD_MARKERS = tuple(
-    size.to_bytes(4, "big") for size in sorted(_RECORD_HEADER_SIZES)
+_RECORD_MARKER_PATTERN = re.compile(
+    b"|".join(
+        re.escape(size.to_bytes(4, "big"))
+        for size in sorted(_RECORD_HEADER_SIZES)
+    )
 )
 
 BM_FORMAT_PROFILE = "n3.bm.read-v2"
@@ -255,14 +259,10 @@ def _record_header_is_valid(data: bytes, offset: int) -> bool:
 def _find_next_record(data: bytes, offset: int, label: str) -> int:
     search_offset = offset
     while search_offset < len(data):
-        candidates = [
-            candidate
-            for marker in _RECORD_MARKERS
-            if (candidate := data.find(marker, search_offset)) >= 0
-        ]
-        if not candidates:
+        match = _RECORD_MARKER_PATTERN.search(data, search_offset)
+        if match is None:
             break
-        candidate = min(candidates)
+        candidate = match.start()
         if _record_header_is_valid(data, candidate):
             return candidate
         search_offset = candidate + 1
@@ -602,10 +602,13 @@ def _parse_record(
         reader.read_u16(f"record {record_index} index {index}")
         for index in range(index_count)
     )
+    # 0xFFFF restarts a strip; in a triangle list it is an ordinary index.
+    allows_restart = topology is PrimitiveTopology.TRIANGLE_STRIP
     invalid = [
         index
         for index in indices
-        if index != 0xFFFF and index >= vertex_count
+        if index >= vertex_count
+        and not (allows_restart and index == 0xFFFF)
     ]
     if invalid:
         raise N3FormatError(

@@ -11,13 +11,14 @@ from .blender_import import (
     _convert_vector,
     _encode_rgba_png,
     create_texture_image,
+    rollback_on_error,
 )
 from .bsmap import (
     MISSING_HEIGHT,
     TerrainByteGrid,
     TerrainUInt32Grid,
 )
-from .identity import game_relative_path
+from .identity import game_relative_path, shareable_path
 from .terrain_material import (
     TerrainMaterialAsset,
     load_terrain_material_asset,
@@ -339,7 +340,7 @@ def _create_auxiliary_image(
     image["n3.terrain.grid_semantics"] = semantics
     image["n3.terrain.grid_runtime_semantics_assigned"] = False
     image["n3.terrain.source_row_order"] = "top-to-bottom"
-    image["n3.source.container"] = str(source_path)
+    image["n3.source.container"] = shareable_path(source_path)
     image["n3.source.member"] = source_member
     if kind is not None:
         image["n3.terrain.grid_kind"] = kind
@@ -420,6 +421,7 @@ def _create_byte_grid_image(
     )
 
 
+@rollback_on_error
 def import_terrain_material_asset(
     context: bpy.types.Context,
     asset: TerrainMaterialAsset,
@@ -641,12 +643,14 @@ def import_terrain_material_asset(
         ).hexdigest()
         data_block["n3.source.sha256"] = map_file.source_sha256
         data_block["n3.source.size"] = map_file.source_size
-        data_block["n3.source.container"] = str(map_asset.package_path)
+        data_block["n3.source.container"] = shareable_path(
+            map_asset.package_path
+        )
         data_block["n3.source.member"] = map_asset.entry.name
         data_block["n3.package.sha256"] = (
             map_asset.package.source_sha256
         )
-        data_block["n3.terrain.texture_container"] = str(
+        data_block["n3.terrain.texture_container"] = shareable_path(
             asset.texture_path
         )
         data_block["n3.terrain.texture_package_sha256"] = (

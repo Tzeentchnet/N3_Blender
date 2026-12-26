@@ -207,7 +207,11 @@ class N3_OT_import_character_package(bpy.types.Operator, ImportHelper):
                 candidate_name=self.candidate_name or None,
                 scale=self.scale,
                 animation_mode=self.animation_mode,
-                clip_selection=self.clip_selection,
+                clip_selection=(
+                    self.clip_selection
+                    if self.animation_mode == "SELECTED"
+                    else ""
+                ),
             )
         except (N3FormatError, OSError, ValueError) as error:
             self.report({"ERROR"}, str(error))

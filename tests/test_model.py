@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import struct
+import time
 import unittest
 
 from n3_blender.errors import N3FormatError
@@ -89,6 +90,53 @@ class ModelTests(unittest.TestCase):
         ) as caught:
             parse_bm(make_bm([record]))
         self.assertIsNone(caught.exception.code)
+
+    def test_restart_index_is_only_valid_in_strips(self) -> None:
+        positions = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
+        with self.assertRaisesRegex(
+            N3FormatError, "index 65535 exceeds vertex count 3"
+        ):
+            parse_bm(
+                make_bm(
+                    [
+                        make_record(
+                            name="List",
+                            positions=positions,
+                            indices=[0, 1, 0xFFFF],
+                        )
+                    ]
+                )
+            )
+        strip = parse_bm(
+            make_bm(
+                [
+                    make_record(
+                        name="Strip",
+                        positions=positions,
+                        indices=[0, 1, 2, 0xFFFF, 2, 1, 0],
+                        topology=4,
+                    )
+                ]
+            )
+        )
+        self.assertEqual(
+            strip.records[0].triangles(), ((0, 1, 2), (2, 1, 0))
+        )
+
+    def test_record_search_is_linear_in_misleading_markers(self) -> None:
+        positions = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
+        records = [
+            make_record(name=name, positions=positions, indices=[0, 1, 2])
+            for name in ("First", "Second")
+        ]
+        gap = b"\x00\x00\x00\x18" * 65536
+        started = time.process_time()
+        model = parse_bm(make_bm(records, gaps=[gap]))
+        self.assertLess(time.process_time() - started, 5.0)
+        self.assertEqual(
+            [record.name for record in model.records], ["First", "Second"]
+        )
+        self.assertEqual(model.records[0].trailing_data, gap)
 
     def test_parses_compact_headers_and_opaque_format7(self) -> None:
         record = make_record(

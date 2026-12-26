@@ -1,6 +1,6 @@
 # Building and publishing the Blender extension ZIP
 
-The source version `0.14.1` is an ungated candidate published only as a
+The source version `0.14.2` is an ungated candidate published only as a
 prerelease. Building or publishing the ZIP does not by itself satisfy the
 [stable release gates](ROADMAP.md#continuous-integration-and-release).
 
@@ -16,7 +16,7 @@ prerelease. Building or publishing the ZIP does not by itself satisfy the
 From the repository root, run:
 
 ```powershell
-& .\tools\test_blender.ps1 `
+powershell -ExecutionPolicy Bypass -File .\tools\test_blender.ps1 `
   -BlenderPath '<path-to-blender-5.2.2.exe>' `
   -BuildArchive
 ```
@@ -25,7 +25,7 @@ The wrapper checks the manifest, builds the ZIP with Blender in an isolated
 profile, and verifies that the archive contents match the source. It prints
 the archive's SHA-256 and a success message. The output is
 `dist\n3_asset_tools-<version>.zip`; for the current manifest, that is
-`dist\n3_asset_tools-0.14.1.zip`.
+`dist\n3_asset_tools-0.14.2.zip`.
 
 The ZIP contains the files listed in `blender_manifest.toml` plus the
 manifest itself. The wrapper refuses to overwrite an existing versioned ZIP
@@ -38,7 +38,7 @@ release.
 Test the exact ZIP in an isolated Blender profile:
 
 ```powershell
-& .\tools\test_blender.ps1 `
+powershell -ExecutionPolicy Bypass -File .\tools\test_blender.ps1 `
   -BlenderPath '<path-to-blender-5.2.2.exe>' `
   -ArchivePath '.\dist\n3_asset_tools-<version>.zip'
 ```

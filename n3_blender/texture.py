@@ -502,12 +502,12 @@ def parse_36t(data: bytes, *, label: str = "36T asset") -> TextureImage:
         source = payload
         payload_mode = "raw"
     else:
+        # Never call flush() here: it inflates unconsumed input without a limit.
         decompressor = zlib.decompressobj()
         try:
             source = decompressor.decompress(
                 payload, uncompressed_size + 1
             )
-            source += decompressor.flush()
         except zlib.error as error:
             raise N3FormatError(
                 f"{label}: invalid zlib texture payload: {error}"

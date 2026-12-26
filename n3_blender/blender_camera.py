@@ -9,7 +9,7 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
-from .blender_import import _convert_vector
+from .blender_import import _convert_vector, rollback_on_error
 from .camera import (
     CameraFile,
     PackagedCamera,
@@ -17,7 +17,7 @@ from .camera import (
     load_packaged_cameras,
 )
 from .errors import N3FormatError
-from .identity import game_relative_path
+from .identity import game_relative_path, shareable_path
 
 
 CAMERA_BLENDER_PROFILE = "n3.cam.blender-static-state-preview-v1"
@@ -82,7 +82,9 @@ def _set_member_metadata(
     data_block["n3.camera.opaque_bytes_applied"] = False
     data_block["n3.source.sha256"] = camera.source_sha256
     data_block["n3.source.size"] = camera.source_size
-    data_block["n3.source.container"] = str(packaged.package_path)
+    data_block["n3.source.container"] = shareable_path(
+        packaged.package_path
+    )
     data_block["n3.source.member"] = packaged.entry.name
     data_block["n3.package.sha256"] = packaged.package.source_sha256
     data_block["n3.import.scale"] = scale
@@ -153,6 +155,7 @@ def _create_state_camera(
     return obj, camera_data
 
 
+@rollback_on_error
 def import_camera_asset(
     context: bpy.types.Context,
     asset: PackagedCameraSet,
@@ -191,7 +194,9 @@ def import_camera_asset(
     collection["n3.camera.category_semantics_assigned"] = False
     collection["n3.camera.unassigned_scalars_applied"] = False
     collection["n3.camera.opaque_bytes_applied"] = False
-    collection["n3.source.container"] = str(asset.package_path)
+    collection["n3.source.container"] = shareable_path(
+        asset.package_path
+    )
     collection["n3.package.sha256"] = asset.package.source_sha256
     collection["n3.import.scale"] = scale
     collection["n3.import.axis_conversion"] = "x,-z,y"

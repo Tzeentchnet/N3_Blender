@@ -48,8 +48,7 @@ Recheck it against the authorized, locally owned extraction:
 python -B tools\root_motion_report.py '<owned-corpus-root>' --check docs\snapshots\root-motion-v1.json
 ```
 
-In the integration validation on top of the base revisions, two comparisons were
-byte-identical: 90 bytes, SHA-256
+Two comparisons were byte-identical: 90 bytes, SHA-256
 `cd702e8b3325f8237632b57b1daadbce9537ea2c278acbb803febc428a14409e`,
 with schema `n3.root-motion-snapshot-comparison`, version 1 and status
 `match`. The snapshot and occurrence-multiset hashes above remain unchanged;
@@ -275,8 +274,7 @@ Another available resource-scoped trace, SHA-256
 `b4b6780be4dcca4b2c46be0f671191c3a6ae181c92134a815cc846299deff5c9`,
 has the same basename fingerprint and dimensions, not a proven common
 winning member or actor. Its trace and route pass the corresponding
-validator functions, but its original-speed target `0` is not an allowed
-rate for the full manifest command; treat it as provisional. It retains
+validator functions; treat it as provisional. It retains
 64 queue and 64 evaluation samples, again all index 0 and respectively
 `0..60` and `1..64`, with no adjacent same-clip decrease or reported
 transition. It recorded 2,177 queue calls, 4,346 evaluator calls, 162,975
@@ -321,15 +319,15 @@ these attempts cannot supply a numeric runtime residual for **any** model:
 all actor/root/child residuals are unavailable, not zero. Silent dummy audio
 and overlapping processes also do not establish normal gameplay timing.
 
-For a private v2 trace, run the summary without copying the trace:
+For a private v2 or v3 trace, run the summary without copying the trace:
 
 ```powershell
 python -B tools\root_motion_report.py --trace '<authorized-trace>'
 ```
 
 It reports a capture hash, sanitized dimensions, counters and bounded
-sample coverage; all hypothesis residuals are `null` because the v2 schema
-cannot contain the required transforms. Its checks are a bounded structural
+sample coverage; all hypothesis residuals are `null` because neither schema
+contains the required transforms. Its checks are a bounded structural
 summary, not a replacement for the recomp project's full trace/route
 validator.
 
@@ -373,8 +371,8 @@ samples and `null` hypothesis residuals.
 
 On 3 November 2026, a fresh read-only recheck reproduced both byte-identical
 inventory reports and the 90-byte `match` comparison, with the hashes above.
-All discovery and classification error counters remained zero, and all 15
-focused synthetic tests passed. This closes only the strict-profile source
+All discovery and classification error counters remained zero, and the focused
+synthetic tests passed. This closes only the strict-profile source
 inventory, not the runtime or Blender acceptance gates.
 
 The following source-checkout commands passed with ordinary Python; tests
@@ -393,7 +391,6 @@ python -B tools\check_consistency.py
 python -B tools\check_consistency.py --recomp-root '<recomp-root>'
 ```
 
-The focused and full runs completed 15 and 310 tests respectively. Manifest
-validation reported 38 archive files including the implicit manifest; both
-local consistency and cross-repository receipt-schema parity passed.
+Manifest validation, local consistency, and cross-repository receipt-schema
+parity also passed.
 Nothing here is a Blender, visual, writer, or in-game acceptance gate.

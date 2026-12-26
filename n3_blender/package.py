@@ -163,24 +163,24 @@ def _decompress_package(data: bytes, label: str) -> bytes:
             "(nonzero reserved header bytes)"
         )
 
+    # Never call flush() here: it inflates unconsumed input without a limit.
     decompressor = zlib.decompressobj()
     try:
         decompressed = decompressor.decompress(
             data[_HEADER_SIZE:],
             expected_size + 1,
         )
-        decompressed += decompressor.flush()
     except zlib.error as error:
         raise N3FormatError(
             f"{label}: invalid zlib package payload: {error}"
         ) from error
-    if not decompressor.eof:
-        raise N3FormatError(
-            f"{label}: zlib package payload did not reach end-of-stream"
-        )
     if decompressor.unconsumed_tail:
         raise N3FormatError(
             f"{label}: zlib package payload exceeds declared output size"
+        )
+    if not decompressor.eof:
+        raise N3FormatError(
+            f"{label}: zlib package payload did not reach end-of-stream"
         )
     if any(decompressor.unused_data):
         raise N3FormatError(

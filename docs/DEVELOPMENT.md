@@ -5,6 +5,15 @@ that would otherwise overwhelm the user-facing README. N3 Asset Tools remains
 an evidence-driven, read-only Blender extension. Observed structures are kept
 separate from inferred preview behavior, and no writer is exposed.
 
+Terms used throughout these documents:
+
+- **Recomp**: the separate
+  [N3 Recomp](https://github.com/Tzeentchnet/N3-Ninety-Nine-Nights-Recomp)
+  project. Its **stager** assembles mods for that project.
+- **Owned** or **private corpus**: files extracted from the maintainer's own
+  copy of the game. They are never distributed.
+- **Gate**: a check that must pass before a capability is called supported.
+
 ## Current development focus
 
 The active work is:
@@ -30,7 +39,7 @@ prioritized implementation tasks, and acceptance gates.
 
 ## Foundation prerelease
 
-The manifest identifies `0.14.1` as an ungated prerelease, not a stable
+The manifest identifies `0.14.2` as an ungated prerelease, not a stable
 release. A source-matching archive may be published as a GitHub prerelease
 without closing the remaining visual, runtime, corpus, or writer gates.
 Current source registers nine import operators and zero exports. No native
@@ -146,15 +155,18 @@ Run the Blender source and save/reopen smoke test with an isolated Blender
 profile:
 
 ```powershell
-& .\tools\test_blender.ps1 -BlenderPath '<path-to-blender.exe>'
+powershell -ExecutionPolicy Bypass -File .\tools\test_blender.ps1 `
+  -BlenderPath '<path-to-blender.exe>'
 ```
 
-The wrapper currently requires exactly Blender 5.2.2. The
+The smoke tests cover save/reopen, rollback of failed imports, and local-path
+leaks. The wrapper currently requires exactly Blender 5.2.2. The
 [ZIP build guide](RELEASE.md) covers building and verifying a local archive.
 To test the installed extension in an isolated profile, build the ZIP and run:
 
 ```powershell
-& .\tools\test_blender.ps1 -BlenderPath '<path-to-blender.exe>' `
+powershell -ExecutionPolicy Bypass -File .\tools\test_blender.ps1 `
+  -BlenderPath '<path-to-blender.exe>' `
   -ArchivePath '.\dist\n3_asset_tools-<version>.zip'
 ```
 

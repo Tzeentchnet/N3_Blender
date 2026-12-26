@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import struct
+import tracemalloc
 import unittest
 import zlib
 
@@ -81,6 +82,21 @@ class PackageTests(unittest.TestCase):
 
         with self.assertRaisesRegex(N3FormatError, "overlap"):
             parse_pak(bytes(damaged))
+
+    def test_rejects_decompression_bomb_without_inflating_it(self) -> None:
+        payload = zlib.compress(bytes(32 * 1024 * 1024), 9)
+        data = bytearray(0x800)
+        struct.pack_into(">I", data, 0, 4096)
+        data += payload
+        data += bytes(-len(data) % 0x800)
+        tracemalloc.start()
+        try:
+            with self.assertRaisesRegex(N3FormatError, "exceeds declared"):
+                parse_pak(bytes(data))
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, 4 * 1024 * 1024)
 
     def test_rejects_declared_output_size_mismatch(self) -> None:
         data = bytearray(make_pak())

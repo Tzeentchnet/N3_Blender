@@ -3,8 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
-from n3_blender.dependencies import resolve_dependency
+from n3_blender.dependencies import list_dependency_files, resolve_dependency
 
 
 class DependencyTests(unittest.TestCase):
@@ -43,6 +44,25 @@ class DependencyTests(unittest.TestCase):
 
             self.assertEqual(resolution.status, "ambiguous")
             self.assertEqual(len(resolution.candidates), 2)
+
+    def test_reuses_one_file_listing(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary) / "data"
+            folder.mkdir()
+            source = folder / "test.skin"
+            source.write_bytes(b"")
+            model = folder / "shared.bm"
+            model.write_bytes(b"")
+            files = list_dependency_files(source)
+
+            with mock.patch.object(
+                Path, "rglob", side_effect=AssertionError("rescanned")
+            ):
+                resolution = resolve_dependency(
+                    source, "shared.bm", files=files
+                )
+
+            self.assertEqual(resolution.candidates, (model,))
 
     def test_rejects_unsafe_reference(self) -> None:
         resolution = resolve_dependency(

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import bpy
 
-from .blender_import import _convert_vector
+from .blender_import import _convert_vector, rollback_on_error, signed_u32
 from .blender_navigation import (
     NavigationImportResult,
     import_navigation_asset,
@@ -26,6 +26,7 @@ from .blender_terrain import (
     import_terrain_material_asset,
 )
 from .bsmap import PropPlacement
+from .identity import redact_paths
 from .level import LevelAsset, load_level_asset
 from .prop_attribute import PropAttributeRecord
 
@@ -112,11 +113,15 @@ def _assign_placement_metadata(
     obj["n3.placement.yaw_profile"] = PLACEMENT_YAW_PROFILE
     obj["n3.placement.scale_profile"] = PLACEMENT_SCALE_PROFILE
     obj["n3.placement.parent_profile"] = PLACEMENT_PARENT_PROFILE
-    obj["n3.placement.instance_id"] = placement.instance_id
-    obj["n3.placement.parent_id"] = (
-        -1 if placement.parent_id is None else placement.parent_id
+    obj["n3.placement.instance_id"] = signed_u32(
+        placement.instance_id
     )
-    obj["n3.placement.skin_id"] = placement.skin_id
+    obj["n3.placement.parent_id"] = (
+        -1
+        if placement.parent_id is None
+        else signed_u32(placement.parent_id)
+    )
+    obj["n3.placement.skin_id"] = signed_u32(placement.skin_id)
     obj["n3.placement.skin_name"] = skin_name
     obj["n3.placement.source_position"] = json.dumps(
         placement.source_position,
@@ -159,6 +164,7 @@ def _assign_placement_metadata(
         )
 
 
+@rollback_on_error
 def import_level_package(
     context: bpy.types.Context,
     path: str | Path,
@@ -313,7 +319,14 @@ def import_level_package(
             placement=placement,
             skin_name=skin_name,
             supported=asset_collection is not None,
-            issues=skin_asset.issues,
+            issues=tuple(
+                redact_paths(
+                    issue,
+                    level.static_library.package_pair.resource_path,
+                    level.static_library.package_pair.texture_path,
+                )
+                for issue in skin_asset.issues
+            ),
             yaw_applied=yaw_applied,
             scale_applied=scale_applied,
             height_profile=height_profile,

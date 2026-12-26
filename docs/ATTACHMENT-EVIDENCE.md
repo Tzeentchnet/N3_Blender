@@ -23,7 +23,7 @@ It does not emit original asset names, host paths, raw table strings, retail
 bytes, or matrices. It never writes an asset or changes a Blender scene.
 No private-derived snapshot is needed to reproduce this record.
 
-**Observed, occurrence inventory v2:** the selected scope contains 36
+**Observed, occurrence inventory:** the selected scope contains 36
 character pairs and one weapon pair. Its `complete` status covers paired
 discovery and classification only, not unpaired archives, other packages,
 initialization tables or global absence. Indexed archive/member, descriptor,
@@ -48,8 +48,8 @@ passed; character relationship, socket and local transform remain unknown.
 
 **Observed, source profile:** 36 character package pairs were discovered.
 The selected initialization archive contains 200 item rows, 100 character
-rows, and seven hero rows. Source SHA-256 identities, without member names
-or host paths, are:
+rows, and seven hero rows. Source SHA-256 identities, without host paths,
+are:
 
 | Source | Archive SHA-256 | Member index | Member SHA-256 |
 | --- | --- | ---: | --- |
@@ -381,8 +381,7 @@ mismatches. This planned command does not establish fresh actor, ABI,
 lifecycle or transform coverage. The output must not already exist and must
 remain local.
 
-At this research checkpoint, the focused attachment/report tests passed 41
-tests and the then-current full pure-Python suite passed 315. Cross-repository
-consistency and receipt-schema parity, manifest validation, and lint/format
+The focused attachment/report tests and the full pure-Python suite passed.
+Cross-repository consistency and receipt-schema parity, manifest validation, and lint/format
 checks also passed. The Python suite's operator-contract checks use mocks; no
 Blender executable or new game run was used for this research.

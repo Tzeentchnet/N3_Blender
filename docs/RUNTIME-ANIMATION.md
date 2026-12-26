@@ -197,11 +197,11 @@ respectively
 `9812d435178f029eb9179f2ff0e12314a8c20ee46a92b646e9ee95e2e5e46302`,
 `470895386ea6aa9e43dfcd4d9a9c14c04ee17940c7223f0586e97bae02a75f00`, and
 `f2c56de0f2d55c46c0b29ed04d4183aa551a1eda4c579b182d75946a8f3fa9d9`.
-For closeout, the recomp's trace and route validators, candidate scan and
+In a later check, the recomp's trace and route validators, candidate scan and
 local build/audio provenance reproduced the 30 aggregate exactly in memory:
 36 candidate archives, 21 matching members, and the same aggregate hash.
 That capture's recorded base was recomp
-`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`, not the later closeout HEAD;
+`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`, not the later revision;
 neither the historical build hash nor the candidate match establishes actor
 identity or resolver selection.
 
@@ -324,7 +324,7 @@ match remains candidate-only; a resolver-observed content identity has the
 narrower meaning described above. A malformed input gives a generic error,
 not the input path.
 
-For the closeout recheck, the analyzer ran twice on the 30, Original,
+In a later recheck, the analyzer ran twice on the 30, Original,
 accepted 40 and accepted 60 captures, plus the empty clip-1 and forced-stop
 40 attempts, with one of the 21 matching candidate archives. The four usable
 routes were eligible; clip 1 had no retained matching samples and the forced

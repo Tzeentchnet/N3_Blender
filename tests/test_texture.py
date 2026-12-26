@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import struct
+import tracemalloc
 import unittest
+import zlib
 
 from n3_blender.errors import N3FormatError
 from n3_blender.texture import (
@@ -20,6 +22,19 @@ from tests.fixtures import (
 
 
 class TextureTests(unittest.TestCase):
+    def test_rejects_decompression_bomb_without_inflating_it(self) -> None:
+        payload = zlib.compress(bytes(32 * 1024 * 1024), 9)
+        header = bytearray(make_36t()[:0x1000])
+        struct.pack_into(">2I", header, 0, 4096, len(payload))
+        tracemalloc.start()
+        try:
+            with self.assertRaisesRegex(N3FormatError, "zlib payload"):
+                parse_36t(bytes(header) + payload)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, 4 * 1024 * 1024)
+
     def test_decodes_tiled_dxt1_texture(self) -> None:
         data = make_36t()
         texture = parse_36t(data)

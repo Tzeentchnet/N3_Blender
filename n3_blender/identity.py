@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 
 def data_root(path: str | Path) -> Path | None:
@@ -17,8 +17,9 @@ def game_relative_path(path: str | Path) -> str | None:
         for part in str(path).replace("\\", "/").split("/")
         if part
     ]
-    for index, part in enumerate(parts):
-        if part.casefold() != "data":
+    # Use the innermost data directory so private parent folders never leak.
+    for index in reversed(range(len(parts))):
+        if parts[index].casefold() != "data":
             continue
         candidate = parts[index:]
         if (
@@ -32,3 +33,18 @@ def game_relative_path(path: str | Path) -> str | None:
         ):
             return "/".join(candidate)
     return None
+
+
+def shareable_path(path: str | Path) -> str:
+    """Return a path label that is safe to store in a shared .blend file."""
+    return game_relative_path(path) or PureWindowsPath(path).name
+
+
+def redact_paths(message: str, *paths: str | Path) -> str:
+    """Replace absolute package paths embedded in a parser message."""
+    for path in paths:
+        full = str(path)
+        label = shareable_path(path)
+        for form in (full, full.replace("\\", "\\\\"), Path(path).as_posix()):
+            message = message.replace(form, label)
+    return message

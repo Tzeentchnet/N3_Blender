@@ -332,9 +332,8 @@ The aggregate-only baseline is `docs\snapshots\character-animation-0.14.0.json`.
 Its `n3.character-corpus-snapshot` envelope is schema version `1`, has
 `complete: true`, and has SHA-256
 `dfebfcd60b38d090b6cca0d36ffc8286712714d3be0ceacc308946563b28240a`.
-The source manifest is now the ungated `0.14.1` candidate; `0.14.0` in the
-snapshot filename names the historical read profile, not a completed
-`0.14.1` release. From the source checkout, reproduce the local comparison:
+The `0.14.0` in its filename names the read profile the snapshot was made with.
+From the source checkout, reproduce the local comparison:
 
 ```powershell
 python -B tools\character_corpus_report.py '<owned-packed-resource-root>' --check docs\snapshots\character-animation-0.14.0.json
@@ -343,13 +342,8 @@ python -B tools\character_corpus_report.py '<owned-packed-resource-root>' --chec
 Two independent runs returned `match`, no changes, and identical 103-byte
 JSON with SHA-256
 `3b0a36d794e247105482c80952a14a90626630af5b6d6ad23b338f1d2999c02b`.
-The original comparison used recomp HEAD
-`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`; an earlier closeout used
-`74897d56dfc9ed853a752a4ffd853040d63526a4`. This integration lane began from
-clean base revisions add-on `fd27105854501f2edd701c71f01a9578b78a53bd` and
-recomp `bc062b2b7b148ae5f53cf14bfc69464f1ada2d37`; current changes were
-validated on top and are not included in those hashes. They are not release
-pins.
+The original comparison used recomp commit
+`62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`, which is not a release pin.
 The report tool and snapshot are source-checkout files and
 are not shipped in the extension ZIP. Remaining release gates are tracked in
 the [roadmap](ROADMAP.md#continuous-integration-and-release).
@@ -395,9 +389,12 @@ unverified 30 FPS hint. Import modes are:
 - `ALL`: every source clip in index order.
 
 Direct clips use deterministic neutral names such as `Clip_000`.
-Representative selection uses the lowest-motion looping body clip for idle,
-strongest low-loop-error leg motion for locomotion, and highest-motion
-action-length clip for action. For `C_LP_KF1`, these are clips 2, 33, and 13.
+Representative selection picks, for idle, the least motion per frame among
+20-180-frame clips that animate at least four body bones; for locomotion, the
+most leg motion among 15-120-frame clips, discounted by loop error; and for
+action, the most motion among the remaining action-length clips. It needs at
+least three clips and a match for each role; otherwise the import fails and
+another mode must be used. For `C_LP_KF1`, these are clips 2, 33, and 13.
 Neither naming mode claims original game-state semantics.
 
 The recovered transforms use row-vector matrices with translation in the final
@@ -721,7 +718,8 @@ in-range assumption for these heuristic pairings; no individual pairing is
 proved by this comparison. The deterministic full-corpus signal report
 reproduced as 8,531 bytes, SHA-256
 `bc6d91dab16063a1a826ad001a318c2019377077750f4d5d1935bc97782590a7`.
-The recomp's `docs/NATIVE-CODE.md` records the tail extents, source
+The recomp's
+[NATIVE-CODE.md](https://github.com/Tzeentchnet/N3-Ninety-Nine-Nights-Recomp/blob/main/docs/NATIVE-CODE.md) records the tail extents, source
 fingerprints, static call sites, and reproduction command.
 
 **Observed, later bounded signal probes:** Original and 30-target
@@ -861,7 +859,7 @@ The inventory creates the structural identities supported by its parsers;
 it does not invent table rows, instances, sockets, or bindings. Names shared
 between a palette and bone do not create an edge between them.
 
-The separate `n3.attachment-occurrence-inventory` version 2 records selected
+The separate `n3.attachment-occurrence-inventory` version 1 records selected
 character/weapon pairs, descriptor, model, animation, indexed bone/palette,
 effect and dependency occurrences with deterministic redacted locators. It
 retains duplicates and ambiguity rather than treating equal names or content
@@ -875,7 +873,7 @@ Nodes, typed edges, source locations and binding evidence use the labels
 recorded reference is observed; mapping `.dds`/`.bmp` to `.36t` is inferred.
 The graph preserves each reference occurrence and its byte range. Lookup
 records the searched archive and one of `resolved`, `missing`, `ambiguous`,
-`unsafe`, or `unsupported`, retaining every matching member occurrence even
+`unsafe`, `unsupported`, or `error`, retaining every matching member occurrence even
 when names and payload hashes coincide. A uniquely matched model rejected by
 the bounded model parser is unsupported but remains an alternative; ambiguous
 models remain ambiguous. `resolved` is a scoped lookup outcome, not proof of
@@ -1035,7 +1033,7 @@ big-endian header profile:
 
 | Offset | Type | Observed meaning |
 | ---: | --- | --- |
-| `0x00` | `char[4]` | `FCM\\0` |
+| `0x00` | `char[4]` | `FCM\0` |
 | `0x04` | `u32` | Version `101` |
 | `0x08` | `u32` | Profile flags `0x001BFFFF` |
 | `0x0C` | `u32` | Section count `20` |
@@ -1248,6 +1246,8 @@ Exactly 196 Y fields form eight adjacent bit patterns from `0x4EFFFFFA` through
 states, not ordinary world coordinates. Blender preserves the original bits
 and uses the section-1 bilinear terrain sample as an explicitly labeled
 preview height where available, or zero when no valid sample exists.
+Blender integer properties are signed, so instance, parent, and skin IDs above
+`0x7FFFFFFF` are stored as the equivalent negative 32-bit value.
 
 The variable section-5 tail ranges from small bounded payloads to more than
 60,000 bytes, totals 333,996 bytes across the corpus, and includes strings such
@@ -1494,7 +1494,7 @@ Future replacement payloads belong only under `mods/<id>/files/data/`. The
 versioned `n3-blender-export.json` receipt belongs beside `mod.toml`, not under
 `files/`, and the current recomp stager does not consume it. The authoritative
 contract is the recomp repository's
-`docs/schemas/n3-blender-export-v1.schema.json`; it is intentionally not
+[export schema](https://github.com/Tzeentchnet/N3-Ninety-Nine-Nights-Recomp/blob/main/docs/schemas/n3-blender-export-v1.schema.json); it is intentionally not
 duplicated here while no exporter exists.
 
 ## Current unknowns

@@ -7,8 +7,9 @@ from pathlib import Path
 import bpy
 
 from .blender_character import _create_package_material
-from .blender_import import _create_mesh_object
+from .blender_import import _create_mesh_object, rollback_on_error
 from .errors import N3FormatError
+from .identity import redact_paths, shareable_path
 from .resource_package import (
     ResourcePackageIssue,
     StaticResourceLibrary,
@@ -29,14 +30,18 @@ class StaticResourceImportResult:
     warnings: tuple[str, ...]
 
 
-def _issue_dict(issue: ResourcePackageIssue) -> dict[str, str]:
+def _issue_dict(
+    issue: ResourcePackageIssue,
+    *package_paths: Path,
+) -> dict[str, str]:
     return {
         "member": issue.member_name,
         "stage": issue.stage,
-        "message": issue.message,
+        "message": redact_paths(issue.message, *package_paths),
     }
 
 
+@rollback_on_error
 def import_static_resource_library(
     context: bpy.types.Context,
     library: StaticResourceLibrary,
@@ -57,8 +62,12 @@ def import_static_resource_library(
     root["n3.resource.profile"] = STATIC_RESOURCE_BLENDER_PROFILE
     root["n3.resource.placement_profile"] = STATIC_PLACEMENT_PROFILE
     root["n3.resource.semantic_placement_applied"] = False
-    root["n3.package.resource"] = str(package_pair.resource_path)
-    root["n3.package.texture"] = str(package_pair.texture_path)
+    root["n3.package.resource"] = shareable_path(
+        package_pair.resource_path
+    )
+    root["n3.package.texture"] = shareable_path(
+        package_pair.texture_path
+    )
     root["n3.package.resource.sha256"] = (
         package_pair.resource_package.source_sha256
     )
@@ -72,7 +81,14 @@ def import_static_resource_library(
     root["n3.import.scale"] = scale
     root["n3.import.axis_conversion"] = "x,-z,y"
     root["n3.package.issues"] = json.dumps(
-        [_issue_dict(issue) for issue in library.issues],
+        [
+            _issue_dict(
+                issue,
+                package_pair.resource_path,
+                package_pair.texture_path,
+            )
+            for issue in library.issues
+        ],
         separators=(",", ":"),
     )
     root["n3.package.unpaired_models"] = json.dumps(

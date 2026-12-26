@@ -24,6 +24,7 @@ from .blender_import import (
     _convert_transform,
     _create_mesh_object,
     create_texture_image,
+    rollback_on_error,
 )
 from .character import (
     CharacterAsset,
@@ -31,6 +32,7 @@ from .character import (
     resolve_palette_bone_names,
 )
 from .errors import N3FormatError
+from .identity import shareable_path
 from .model import MaterialRecord
 from .package import PackageEntry
 from .skin import SkinParameter, SkinPass
@@ -377,6 +379,7 @@ def _create_armature(
     lengths = _bone_lengths(rest_matrices, asset.animation.bones)
 
     previous_active = context.view_layer.objects.active
+    previous_selection = tuple(context.selected_objects)
     previous_mode = context.mode
     bpy.ops.object.mode_set(mode="OBJECT") if previous_mode != "OBJECT" else None
     for selected in context.selected_objects:
@@ -407,8 +410,8 @@ def _create_armature(
         if context.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
         armature.select_set(False)
-        if previous_active is not None:
-            previous_active.select_set(True)
+        for selected in previous_selection:
+            selected.select_set(True)
         context.view_layer.objects.active = previous_active
 
     for bone in asset.animation.bones:
@@ -807,6 +810,7 @@ def _create_action(
     return action
 
 
+@rollback_on_error
 def import_character_package(
     context: bpy.types.Context,
     path: str | Path,
@@ -871,14 +875,61 @@ def import_character_package(
             "character transform"
         )
 
+    # Resolve the clips first so a bad selection fails before anything is built.
+    representatives: tuple[RepresentativeClip, ...] = ()
+    clip_indices: tuple[int, ...] = ()
+    if mode == "REPRESENTATIVE":
+        if representative_clip_indices is None:
+            representatives = select_representative_clips(
+                asset.animation
+            )
+        else:
+            if (
+                len(set(representative_clip_indices)) != 3
+                or any(
+                    index < 0 or index >= len(asset.animation.clips)
+                    for index in representative_clip_indices
+                )
+            ):
+                raise N3FormatError(
+                    "Representative clip indices must contain three "
+                    "distinct in-range clips"
+                )
+            representatives = tuple(
+                RepresentativeClip(
+                    role=role,
+                    clip_index=index,
+                    frame_count=asset.animation.clips[index].frame_count,
+                    motion_per_frame=0.0,
+                    leg_motion_per_frame=0.0,
+                    loop_error=0.0,
+                )
+                for role, index in zip(
+                    (
+                        "idle-candidate",
+                        "locomotion-candidate",
+                        "action-candidate",
+                    ),
+                    representative_clip_indices,
+                    strict=True,
+                )
+            )
+    elif mode == "SELECTED":
+        clip_indices = parse_clip_selection(
+            clip_selection,
+            len(asset.animation.clips),
+        )
+    elif mode == "ALL":
+        clip_indices = tuple(range(len(asset.animation.clips)))
+
     collection = bpy.data.collections.new(asset.candidate.name)
     context.collection.children.link(collection)
     collection["n3.character.profile"] = CHARACTER_BLENDER_PROFILE
     collection["n3.character.candidate"] = asset.candidate.name
-    collection["n3.package.resource"] = str(
+    collection["n3.package.resource"] = shareable_path(
         asset.package_pair.resource_path
     )
-    collection["n3.package.texture"] = str(
+    collection["n3.package.texture"] = shareable_path(
         asset.package_pair.texture_path
     )
     collection["n3.model.source.sha256"] = asset.model.source_sha256
@@ -953,44 +1004,7 @@ def import_character_package(
         obj["n3.skin.pass.assignment"] = "record-order-observed-v1"
         meshes.append(obj)
 
-    representatives: tuple[RepresentativeClip, ...] = ()
-    actions: tuple[bpy.types.Action, ...] = ()
     if mode == "REPRESENTATIVE":
-        if representative_clip_indices is None:
-            representatives = select_representative_clips(
-                asset.animation
-            )
-        else:
-            if (
-                len(set(representative_clip_indices)) != 3
-                or any(
-                    index < 0 or index >= len(asset.animation.clips)
-                    for index in representative_clip_indices
-                )
-            ):
-                raise N3FormatError(
-                    "Representative clip indices must contain three "
-                    "distinct in-range clips"
-                )
-            representatives = tuple(
-                RepresentativeClip(
-                    role=role,
-                    clip_index=index,
-                    frame_count=asset.animation.clips[index].frame_count,
-                    motion_per_frame=0.0,
-                    leg_motion_per_frame=0.0,
-                    loop_error=0.0,
-                )
-                for role, index in zip(
-                    (
-                        "idle-candidate",
-                        "locomotion-candidate",
-                        "action-candidate",
-                    ),
-                    representative_clip_indices,
-                    strict=True,
-                )
-            )
         actions = tuple(
             _create_action(
                 asset,
@@ -1003,15 +1017,7 @@ def import_character_package(
             )
             for representative in representatives
         )
-    elif mode in {"SELECTED", "ALL"}:
-        clip_indices = (
-            parse_clip_selection(
-                clip_selection,
-                len(asset.animation.clips),
-            )
-            if mode == "SELECTED"
-            else tuple(range(len(asset.animation.clips)))
-        )
+    else:
         actions = tuple(
             _create_action(
                 asset,
