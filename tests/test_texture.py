@@ -10,6 +10,8 @@ from n3_blender.errors import N3FormatError
 from n3_blender.texture import (
     TEXTURE_BYTE_ORDER,
     TEXTURE_FORMAT_PROFILE,
+    TextureFetch,
+    _decode_texture,
     parse_36t,
 )
 from tests.fixtures import (
@@ -99,6 +101,34 @@ class TextureTests(unittest.TestCase):
         struct.pack_into(">I", data, 0x1C, 5)
         with self.assertRaisesRegex(N3FormatError, "unsupported 36T format"):
             parse_36t(bytes(data))
+
+    def test_clips_partial_blocks_and_applies_swizzle(self) -> None:
+        colors = {
+            (0, 0): (0xF800, (255, 0, 0)),
+            (1, 0): (0x07E0, (0, 255, 0)),
+            (0, 1): (0x001F, (0, 0, 255)),
+            (1, 1): (0xFFFF, (255, 255, 255)),
+        }
+        source = bytearray(4096)
+        for (block_x, block_y), (rgb565, _) in colors.items():
+            # Linear DXT1 with a 32-texel pitch stores eight blocks per row.
+            offset = (block_y * 8 + block_x) * 8
+            struct.pack_into("<2HI", source, offset, rgb565, 0, 0)
+        # Swap red and blue, keep green, and force alpha to one.
+        swizzle = 2 | (1 << 3) | (0 << 6) | (5 << 9)
+        fetch = TextureFetch(
+            (1 << 22 | 2, 18, (6 - 1) | ((5 - 1) << 13), swizzle << 1, 0, 1 << 9)
+        )
+
+        texture = _decode_texture(bytes(source), fetch, "partial.36t")
+
+        self.assertEqual((texture.width, texture.height), (6, 5))
+        expected = bytearray()
+        for y in range(5):
+            for x in range(6):
+                red, green, blue = colors[x // 4, y // 4][1]
+                expected += bytes((blue, green, red, 255))
+        self.assertEqual(texture.rgba, bytes(expected))
 
     def test_decodes_first_volume_slice(self) -> None:
         texture = parse_36t(make_36t_volume_rgba8())

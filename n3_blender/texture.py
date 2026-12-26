@@ -11,6 +11,7 @@ from .errors import N3FormatError
 
 
 _HEADER_SIZE = 0x1000
+_MAX_CACHED_BLOCKS = 65536
 _HEADER_VERSION = 0x00030001
 _MAX_UNCOMPRESSED_SIZE = 512 * 1024 * 1024
 _FETCH = struct.Struct(">6I")
@@ -216,42 +217,33 @@ def _rgb565(color: int) -> tuple[int, int, int, int]:
     )
 
 
-def _decode_color_block(
-    block: bytes, *, bc1: bool
-) -> list[list[int]]:
+def _decode_color_block(block: bytes, *, bc1: bool) -> bytes:
+    """Decode one BC color block to sixteen row-major RGBA8 pixels."""
     color0 = block[0] | (block[1] << 8)
     color1 = block[2] | (block[3] << 8)
-    palette = [list(_rgb565(color0)), list(_rgb565(color1))]
+    first = _rgb565(color0)
+    second = _rgb565(color1)
     if color0 > color1 or not bc1:
-        palette.append(
-            [
-                (2 * palette[0][channel] + palette[1][channel]) // 3
-                for channel in range(3)
-            ]
-            + [255]
+        third = (
+            *((2 * a + b) // 3 for a, b in zip(first[:3], second[:3])),
+            255,
         )
-        palette.append(
-            [
-                (palette[0][channel] + 2 * palette[1][channel]) // 3
-                for channel in range(3)
-            ]
-            + [255]
+        fourth = (
+            *((a + 2 * b) // 3 for a, b in zip(first[:3], second[:3])),
+            255,
         )
     else:
-        palette.append(
-            [
-                (palette[0][channel] + palette[1][channel]) // 2
-                for channel in range(3)
-            ]
-            + [255]
+        third = (
+            *((a + b) // 2 for a, b in zip(first[:3], second[:3])),
+            255,
         )
-        palette.append([0, 0, 0, 0])
+        fourth = (0, 0, 0, 0)
+    palette = (bytes(first), bytes(second), bytes(third), bytes(fourth))
 
     selectors = int.from_bytes(block[4:8], "little")
-    return [
-        palette[(selectors >> (pixel * 2)) & 3].copy()
-        for pixel in range(16)
-    ]
+    return b"".join(
+        [palette[(selectors >> shift) & 3] for shift in range(0, 32, 2)]
+    )
 
 
 def _decode_alpha_block(block: bytes) -> list[int]:
@@ -280,27 +272,26 @@ def _decode_alpha_block(block: bytes) -> list[int]:
     ]
 
 
-def _decode_block(format_id: int, block: bytes) -> list[list[int]]:
+def _decode_block(format_id: int, block: bytes) -> bytes:
+    """Decode one block to row-major RGBA8 pixels."""
     if format_id == _FORMAT_R8:
-        return [[block[0], block[0], block[0], 255]]
+        return bytes((block[0], block[0], block[0], 255))
     if format_id == _FORMAT_RGBA8:
-        return [list(block)]
+        return block
     if format_id == _FORMAT_RG8:
-        return [[block[0], block[1], 0, 255]]
+        return bytes((block[0], block[1], 0, 255))
     if format_id == _FORMAT_DXT1:
         return _decode_color_block(block, bc1=True)
-    pixels = _decode_color_block(block[8:16], bc1=False)
+    pixels = bytearray(_decode_color_block(block[8:16], bc1=False))
     if format_id == _FORMAT_DXT3:
-        for pixel in range(16):
-            pixels[pixel][3] = (
-                (block[pixel // 2] >> ((pixel & 1) * 4)) & 15
-            ) * 17
-        return pixels
+        pixels[3::4] = bytes(
+            ((block[pixel // 2] >> ((pixel & 1) * 4)) & 15) * 17
+            for pixel in range(16)
+        )
+        return bytes(pixels)
     if format_id == _FORMAT_DXT5:
-        alpha = _decode_alpha_block(block[:8])
-        for pixel in range(16):
-            pixels[pixel][3] = alpha[pixel]
-        return pixels
+        pixels[3::4] = bytes(_decode_alpha_block(block[:8]))
+        return bytes(pixels)
     raise N3FormatError(f"Unsupported 36T texture format {format_id}")
 
 
@@ -381,17 +372,26 @@ def _decode_texture(
         else _packed_mip_offset(fetch, block_size)
     )
 
-    rgba = bytearray(fetch.width * fetch.height * 4)
+    # Fetch fields decode on every access, so read them once for the loop.
+    width = fetch.width
+    height = fetch.height
+    format_id = fetch.format
+    endian = fetch.endian
+    tiled = fetch.tiled
+    volume = fetch.dimension == 2
+    row_bytes = block_size * 4
+    decoded: dict[bytes, bytes] = {}
+    rgba = bytearray(width * height * 4)
     for block_y in range(blocks_y):
         row_offset = (
             _tiled_offset_outer(
                 block_y + pack_y, pitch_blocks, log2_bytes
             )
-            if fetch.tiled
+            if tiled
             else 0
         )
         for block_x in range(blocks_x):
-            if fetch.dimension == 2 and fetch.tiled:
+            if volume and tiled:
                 source_offset = _tiled_offset_3d(
                     block_x,
                     block_y,
@@ -400,18 +400,18 @@ def _decode_texture(
                     height_blocks,
                     log2_bytes,
                 )
-            elif fetch.dimension == 2:
+            elif volume:
                 source_offset = (
                     block_y * pitch_blocks + block_x
                 ) * block_bytes
-            elif fetch.tiled:
-                tiled = _tiled_offset_inner(
+            elif tiled:
+                tiled_offset = _tiled_offset_inner(
                     block_x + pack_x,
                     block_y + pack_y,
                     log2_bytes,
                     row_offset,
                 )
-                source_offset = (tiled >> log2_bytes) * block_bytes
+                source_offset = (tiled_offset >> log2_bytes) * block_bytes
             else:
                 source_offset = (
                     (block_y + pack_y) * pitch_blocks
@@ -423,35 +423,29 @@ def _decode_texture(
                     f"{label}: texture block at 0x{source_offset:X} "
                     "exceeds the decompressed payload"
                 )
-            block = _swap_endian(
-                source[source_offset : source_offset + block_bytes],
-                fetch.endian,
-            )
-            pixels = _decode_block(fetch.format, block)
-            for pixel_index, pixel in enumerate(pixels):
-                x = block_x * block_size + (
-                    pixel_index % block_size
-                )
-                y = block_y * block_size + (
-                    pixel_index // block_size
-                )
-                if x >= fetch.width or y >= fetch.height:
-                    continue
-                destination = (y * fetch.width + x) * 4
-                rgba[destination : destination + 4] = bytes(pixel)
+            block = source[source_offset : source_offset + block_bytes]
+            pixels = decoded.get(block)
+            if pixels is None:
+                pixels = _decode_block(format_id, _swap_endian(block, endian))
+                if len(decoded) < _MAX_CACHED_BLOCKS:
+                    decoded[block] = pixels
+            x = block_x * block_size
+            visible = min(row_bytes, (width - x) * 4)
+            for row in range(min(block_size, height - block_y * block_size)):
+                destination = ((block_y * block_size + row) * width + x) * 4
+                rgba[destination : destination + visible] = pixels[
+                    row * row_bytes : row * row_bytes + visible
+                ]
 
     if fetch.swizzle != 0x688:
-        for offset in range(0, len(rgba), 4):
-            source_pixel = rgba[offset : offset + 4]
-            for channel in range(4):
-                selector = (fetch.swizzle >> (channel * 3)) & 7
-                rgba[offset + channel] = (
-                    source_pixel[selector]
-                    if selector < 4
-                    else 255
-                    if selector == 5
-                    else 0
-                )
+        original = bytes(rgba)
+        for channel in range(4):
+            selector = (fetch.swizzle >> (channel * 3)) & 7
+            rgba[channel::4] = (
+                original[selector::4]
+                if selector < 4
+                else (b"\xff" if selector == 5 else b"\0") * (width * height)
+            )
 
     return TextureImage(
         width=fetch.width,
