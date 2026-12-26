@@ -1019,7 +1019,7 @@ def preview_metadata(
             "Detached diagnostic only; no character, socket, or local transform is established.",
             "The preview graph covers selected dependencies only; it is not a research inventory.",
             "Archive logical paths and occurrence numbers are caller-supplied inventory labels.",
-            "Axis, scale, record transforms, material roles and pass assignment are preview hypotheses.",
+            "Axis, scale, material roles and pass assignment are preview hypotheses.",
             "Effect and ancillary texture semantics are not established.",
             "Embedded model-material texture references are retained but are not used as a fallback.",
         ],

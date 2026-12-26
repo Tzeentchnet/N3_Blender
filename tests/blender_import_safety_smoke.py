@@ -1,11 +1,13 @@
-"""Check that imports leak no local paths and failures leave nothing behind."""
+"""Check import privacy, failure cleanup, and rig usability."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import sys
 import tempfile
 import traceback
+from types import SimpleNamespace
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -13,14 +15,25 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import bpy
+from mathutils import Matrix, Quaternion, Vector
 
 from n3_blender.blender_camera import import_camera_package
-from n3_blender.blender_character import import_character_package
-from n3_blender.blender_import import _data_collections, import_bm
+from n3_blender.blender_character import (
+    _SOURCE_BONE_TO_BLENDER,
+    _action_fcurves,
+    _source_matrix_to_blender,
+    import_character_package,
+)
+from n3_blender.blender_import import (
+    _data_collections,
+    _diffuse_reference,
+    import_bm,
+)
 from n3_blender.blender_level import import_level_package
 from n3_blender.blender_navigation import import_navigation_package
 from n3_blender.blender_resource import import_static_resource_package
 from n3_blender.blender_terrain import import_bsmap_terrain_package
+from n3_blender.character import load_character_asset
 from n3_blender.errors import N3FormatError
 from tests.fixtures import (
     make_36t_dxt3,
@@ -32,6 +45,7 @@ from tests.fixtures import (
     make_bsmap_placement,
     make_camera,
     make_camera_state,
+    make_deformation_packages,
     make_navigation,
     make_pak,
     make_prop_attributes,
@@ -126,7 +140,11 @@ def _write_level(folder: Path) -> Path:
     return resource
 
 
-def _write_character(folder: Path) -> Path:
+def _write_character(
+    folder: Path,
+    name: str = "test",
+    frame_counts: tuple[int, ...] = (8, 8, 8),
+) -> Path:
     record = make_record(
         name="Hero",
         positions=POSITIONS,
@@ -136,17 +154,17 @@ def _write_character(folder: Path) -> Path:
         bone_indices=[(0, 0)] * 3,
         bone_weights=[(1.0, 0.0)] * 3,
     )
-    resource = folder / "test_char_res.pak"
+    resource = folder / f"{name}_char_res.pak"
     resource.write_bytes(
         make_pak(
             (
-                ("Hero.BA", make_ba(frame_counts=(8, 8, 8), include_child=True)),
+                ("Hero.BA", make_ba(frame_counts=frame_counts, include_child=True)),
                 ("Hero.BM", make_bm([record], marker=2)),
                 ("Hero.SKIN", make_skin(model="hero.bm", textures=("hero.dds",))),
             )
         )
     )
-    (folder / "test_char_tex.pak").write_bytes(
+    (folder / f"{name}_char_tex.pak").write_bytes(
         make_pak((("hero.36t", make_36t_raw()),))
     )
     return resource
@@ -169,6 +187,106 @@ def _leaks() -> list[str]:
                 if PRIVATE_FOLDER in str(value)
             )
     return leaks
+
+
+def _check_texture_roles() -> None:
+    for textures, expected in (
+        (("body_normal.dds", "face_new.dds"), "face_new.dds"),
+        (("cubemap01.dds", "arm_nail.dds"), "arm_nail.dds"),
+        (("body_mask.dds", "body.dds"), "body.dds"),
+        (("wave_N.dds",), None),
+    ):
+        assert _diffuse_reference(SimpleNamespace(textures=textures)) == expected
+
+
+def _world_vertices(meshes) -> list:
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    points = []
+    for obj in meshes:
+        evaluated = obj.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        points.extend(evaluated.matrix_world @ vertex.co for vertex in mesh.vertices)
+        evaluated.to_mesh_clear()
+    return points
+
+
+def _check_record_transform(folder: Path) -> None:
+    """A record's matrix is metadata: it must not scale or turn the model."""
+    matrix = ((0.0, -50.0, 0.0, 7.0), (50.0, 0.0, 0.0, 8.0), (0.0, 0.0, 50.0, 9.0))
+    path = folder / "transform.bm"
+    path.write_bytes(
+        make_bm(
+            [
+                make_record(
+                    name="Turned",
+                    positions=POSITIONS,
+                    indices=[0, 1, 2],
+                    transform=matrix,
+                )
+            ]
+        )
+    )
+    result = import_bm(bpy.context, path, load_textures=False)
+    obj = result.objects[0]
+    assert json.loads(obj["n3.record.source_transform"]) == [list(r) for r in matrix]
+    bpy.context.view_layer.update()
+    for vertex, (x, y, z) in zip(obj.data.vertices, POSITIONS, strict=True):
+        expected = Vector((x, -z, y)) * 0.01
+        assert (obj.matrix_world @ vertex.co - expected).length < 1e-6
+
+
+def _check_rig(folder: Path) -> None:
+    resource = folder / "rig_char_res.pak"
+    resource_data, texture_data = make_deformation_packages()
+    resource.write_bytes(resource_data)
+    (folder / "rig_char_tex.pak").write_bytes(texture_data)
+    asset = load_character_asset(resource, candidate_name="Cast1")
+
+    # The user's timeline is extended, never shortened or moved.
+    scene = bpy.context.scene
+    scene.frame_start, scene.frame_end = 10, 500
+    scene.frame_set(77)
+    result = import_character_package(
+        bpy.context, resource, candidate_name="Cast1", animation_mode="ALL"
+    )
+    assert (scene.frame_start, scene.frame_end, scene.frame_current) == (1, 500, 77)
+
+    # Rest bones keep the source orientation, apart from the fixed axis swap.
+    for bone in asset.animation.bones:
+        expected = (
+            _source_matrix_to_blender(bone.rest_matrix, 0.01)
+            @ _SOURCE_BONE_TO_BLENDER
+        )
+        actual = result.armature.data.bones[bone.name].matrix_local
+        error = max(
+            abs(actual[row][column] - expected[row][column])
+            for row in range(4)
+            for column in range(4)
+        )
+        assert error < 1e-5, (bone.name, error)
+
+    # Adjacent rotation keys share a sign, so subframes take the short way.
+    for action in result.actions:
+        channels: dict[str, dict[int, object]] = {}
+        for curve in _action_fcurves(action):
+            if curve.data_path.endswith("rotation_quaternion"):
+                channels.setdefault(curve.data_path, {})[curve.array_index] = curve
+        assert channels, action.name
+        for curves in channels.values():
+            keys = [
+                Quaternion([curves[i].keyframe_points[k].co[1] for i in range(4)])
+                for k in range(len(curves[0].keyframe_points))
+            ]
+            assert all(a.dot(b) >= 0.0 for a, b in zip(keys, keys[1:]))
+
+    # Moving the posed armature carries the whole character rigidly.
+    scene.frame_set(3)
+    before = _world_vertices(result.meshes)
+    move = Matrix.Translation((5.0, -2.0, 1.0)) @ Matrix.Rotation(1.0, 4, "Z")
+    result.armature.matrix_world = move @ result.armature.matrix_world
+    after = _world_vertices(result.meshes)
+    assert max((b - move @ a).length for a, b in zip(before, after, strict=True)) < 1e-4
 
 
 def _expect_clean_failure(error_type, function, *args, **kwargs) -> None:
@@ -203,6 +321,7 @@ def main() -> None:
         assert crate["n3.prop_attribute.unassigned_value"] == "0xFFFFFFFF"
         assert placed[11]["n3.placement.parent_id"] == -0x80000000
         assert "Broken.BM" in placed[11]["n3.placement.issues"]
+        assert "Broken.BM" in level.collection["n3.package.issues"]
 
         import_static_resource_package(context, level_path)
         import_bsmap_terrain_package(context, level_path)
@@ -221,6 +340,18 @@ def main() -> None:
         import_character_package(context, character_path, animation_mode="NONE")
         assert list(context.selected_objects) == [first]
         assert context.view_layer.objects.active == second
+
+        # Too few clips for representative mode still gives a usable import.
+        short_path = _write_character(folder, name="short", frame_counts=(8, 8))
+        short = import_character_package(context, short_path)
+        assert [
+            action["n3.animation.clip_index"] for action in short.actions
+        ] == [0, 1]
+        assert any("source clips instead" in text for text in short.warnings)
+
+        _check_texture_roles()
+        _check_record_transform(folder)
+        _check_rig(folder)
 
         # Failures must remove everything they created.
         for selection in ("99", ""):

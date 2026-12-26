@@ -46,9 +46,14 @@ Known fields common to every variant are:
 | `0x14` | `u32` | Triangle count for mode `3`; index count for mode `4` |
 | `0x70` | `12*f32` | Row-major 3x4 local transform in `0xB0` records |
 
-Compact records do not contain the transform range. The Blender preview uses
-identity and emits an explicit warning rather than claiming a verified
-transform. Every header is followed by two length-prefixed, NUL-terminated
+Compact records do not contain the transform range. The importer does not apply
+this matrix; it is kept on each object as `n3.record.source_transform`. Of
+1,383 distinct retail models, 631 have a non-identity matrix. For 609 of those
+the stored model bounds fit only the untransformed vertices, and for none only
+the transformed ones. The packed `.BSATTR` collision extents agree: in the 621
+records where the two readings differ, all fit the untransformed vertices to
+within one cell. Applying the matrix scaled some props by more than 50 and laid
+some characters on their backs. Its purpose is unknown. Every header is followed by two length-prefixed, NUL-terminated
 ASCII strings, a material count, and fixed-size material records.
 
 Each `0x850`-byte material record contains:
@@ -393,22 +398,24 @@ Representative selection picks, for idle, the least motion per frame among
 20-180-frame clips that animate at least four body bones; for locomotion, the
 most leg motion among 15-120-frame clips, discounted by loop error; and for
 action, the most motion among the remaining action-length clips. It needs at
-least three clips and a match for each role; otherwise the import fails and
-another mode must be used. For `C_LP_KF1`, these are clips 2, 33, and 13.
+least three clips and a match for each role; otherwise the first three source
+clips are imported under neutral names, with a warning. For `C_LP_KF1`, these are clips 2, 33, and 13.
 Neither naming mode claims original game-state semantics.
 
 The recovered transforms use row-vector matrices with translation in the final
 row. Stored quaternions are XYZW; their normalized rotation matrices are
 transposed to the source row-vector convention. Blender Action generation
-converts each complete source global pose. Blender's actual edit-bone rest
+converts each complete source global pose. Source bones run along their local
++X axis and Blender bones along +Y, so rest matrices are post-multiplied by a
+fixed axis permutation and imported bones keep their source direction.
+Consecutive quaternion keys are kept on the same sign. Blender's actual edit-bone rest
 matrix is not assumed to equal the converted source bind matrix: each pose is
 rebased as `source_pose * inverse(source_rest) * blender_rest` before Blender's
 parent-aware rest/pose conversion derives the local pose basis. This preserves
 the source deformation transform even when Blender canonicalizes a bone's
 display axis or roll. Nonidentity quaternion, bind-basis, and two-bone
-hierarchical regressions guard these conversion steps. In the selected private
-character fixture, a bind-equivalent source clip now evaluates within
-`1e-6` metres of the undeformed mesh.
+hierarchical regressions guard these conversion steps. Measured residuals are
+in the [roadmap](ROADMAP.md#private-blender-preview-comparison).
 
 Blender 5.2 stores these curves in layered Action channel bags. The adapter
 walks that representation explicitly and forces every generated key to
@@ -958,7 +965,7 @@ removes only newly created Blender data. The collection and instance retain
 JSON provenance in `n3.attachment.metadata`, including archive/member
 identities and hashes, decompressed member offsets, reference/pass offsets,
 dependency alternatives, profiles, diagnostics, and preview assumptions.
-Source record transforms, `(x, -z, y)` conversion, scale, material roles,
+The `(x, -z, y)` conversion, scale, material roles,
 and record-order pass assignment are preview hypotheses; the socket,
 attachment-local transform, and character relationship are explicitly
 unknown. Synthetic Action-switching and save/reopen checks do not establish
@@ -1023,8 +1030,8 @@ members. Fifteen models have equal model-record and descriptor-pass counts.
 `P_OC_HW00.BM` has seven records for four passes, so its geometry is retained
 while ordered pass assignment is disabled and surfaced as an explicit issue.
 The Blender profile is therefore an **unplaced model library**, not a level
-scene. Embedded model transforms are applied exactly as in loose `.bm`
-preview; no package-level placement transform is inferred.
+scene. Embedded model transforms are kept as metadata, as in loose `.bm`
+imports; no package-level placement transform is inferred.
 
 ## `.BSMAP` terrain heightfields
 
@@ -1241,8 +1248,8 @@ The packed transform interpretation remains **Inferred**:
   conversion. The original four packed bytes remain on every object, and the
   operator can disable inferred yaw and scale entirely.
 
-Exactly 196 Y fields form eight adjacent bit patterns from `0x4EFFFFFA` through
-`0x4F000002`, around float `2^31`. They are classified as special height
+Exactly 196 Y fields use eight bit patterns between `0x4EFFFFFA` and
+`0x4F000002`, around float `2^31`; only `0x4EFFFFFB` in that range is absent. They are classified as special height
 states, not ordinary world coordinates. Blender preserves the original bits
 and uses the section-1 bilinear terrain sample as an explicitly labeled
 preview height where available, or zero when no valid sample exists.

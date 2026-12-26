@@ -24,13 +24,14 @@ from .blender_import import (
     _create_mesh_object,
     _rollback_data,
     _snapshot_data,
+    _texture_role,
     create_texture_image,
 )
 from .errors import N3FormatError
 from .model import MaterialRecord
 from .skin import SkinPass
 
-DETACHED_BLENDER_PROFILE = "n3.attachment.blender-detached-v1"
+DETACHED_BLENDER_PROFILE = "n3.attachment.blender-detached-v2"
 
 
 @dataclass(frozen=True)
@@ -42,17 +43,6 @@ class DetachedAttachmentImport:
     images: tuple[bpy.types.Image, ...]
     preflight: AttachmentPreflight
     warnings: tuple[str, ...]
-
-
-def _texture_role(reference: str) -> str:
-    stem = PurePosixPath(reference.replace("\\", "/")).stem.casefold()
-    if stem.startswith("cubemap"):
-        return "environment"
-    if stem.endswith(("_normal", "_n")):
-        return "normal"
-    if stem.endswith(("_spec", "_spe")):
-        return "specular"
-    return "base-color"
 
 
 def _material(
@@ -249,10 +239,6 @@ def create_detached_attachment_preview(
             mesh["n3.attachment.record.index"] = index
             mesh["n3.attachment.descriptor.index"] = descriptor_member.index
             mesh["n3.skin.pass.assignment"] = "record-order-preview-hypothesis"
-            if not record.has_transform:
-                warnings.append(
-                    f"{record.name}: compact record uses an unverified identity transform"
-                )
             meshes.append(mesh)
         complete = True
         return DetachedAttachmentImport(

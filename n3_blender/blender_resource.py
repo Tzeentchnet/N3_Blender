@@ -17,7 +17,7 @@ from .resource_package import (
 )
 
 
-STATIC_RESOURCE_BLENDER_PROFILE = "n3.resource-package.blender-v1"
+STATIC_RESOURCE_BLENDER_PROFILE = "n3.resource-package.blender-v2"
 STATIC_PLACEMENT_PROFILE = "unplaced-model-library-v1"
 
 
@@ -245,11 +245,6 @@ def import_static_resource_library(
             if skin_pass is not None:
                 obj["n3.skin.pass.index"] = record_index
                 obj["n3.skin.pass.effect"] = skin_pass.effect
-            if not record.has_transform:
-                warnings.append(
-                    f"{candidate.name}/{record.name}: compact record has "
-                    "no verified transform; identity was used for preview"
-                )
             if record.stream_trailers:
                 warnings.append(
                     f"{candidate.name}/{record.name}: retained unresolved "

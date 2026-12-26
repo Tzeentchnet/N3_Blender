@@ -53,6 +53,15 @@ has passed, while the private deformation comparison remains
 engine-accurate presentation. The recorded evidence and remaining gates are
 summarized in the [roadmap](ROADMAP.md).
 
+The `0.14.2` source was also run on one retail disc (USA, Europe) in Blender
+5.2.2, calling the import operators on every matching file. All 36 level
+packages imported, along with their terrain, navigation, and cameras, as did
+all 164 static packages, all 187 loose `.bm` files, and 35 of 36 character
+packages. `pfved_char_res.pak` is refused because it holds no supported skinned
+model. Of 216 loose `.skin` files, 173 imported and 43 were refused because a
+model they name is not on the disc. This shows that the files import cleanly,
+not that they look or move as they do in the game.
+
 ## Read-only implementation status
 
 ### Loose models, descriptors, and textures

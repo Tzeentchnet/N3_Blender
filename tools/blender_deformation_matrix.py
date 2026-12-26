@@ -874,11 +874,10 @@ def _matrix_difference(left: Any, right: Any, code: str) -> float:
     return maximum
 
 
-def _object_matrix(record: Any) -> oracle.Matrix:
-    source = (*record.transform, (0.0, 0.0, 0.0, 1.0))
-    return oracle.multiply(
-        oracle.multiply(PREVIEW_BASIS, source),
-        oracle.inverse(PREVIEW_BASIS),
+def _object_matrix() -> oracle.Matrix:
+    """Imported objects stay at the origin; record transforms are metadata."""
+    return tuple(
+        tuple(float(row == column) for column in range(4)) for row in range(4)
     )
 
 
@@ -928,7 +927,7 @@ def _verify_invariants(profile: Profile, asset: Any, result: Any) -> dict[str, f
         == profile.parent_indices_sha256,
         "hierarchy-invariant",
     )
-    reference_world = _object_matrix(model.records[0])
+    reference_world = _object_matrix()
     transform_error = _matrix_difference(
         armature.matrix_world, reference_world, "object-transform-invariant"
     )
@@ -1057,7 +1056,7 @@ def _verify_invariants(profile: Profile, asset: Any, result: Any) -> dict[str, f
         transform_error = max(
             transform_error,
             _matrix_difference(
-                obj.matrix_world, _object_matrix(record), "object-transform-invariant"
+                obj.matrix_world, _object_matrix(), "object-transform-invariant"
             ),
             _matrix_difference(
                 obj.matrix_world, reference_world, "object-transform-invariant"
@@ -1095,7 +1094,7 @@ def _verify_invariants(profile: Profile, asset: Any, result: Any) -> dict[str, f
             transform_error,
             _matrix_difference(
                 evaluated.matrix_world,
-                _object_matrix(record),
+                _object_matrix(),
                 "object-transform-invariant",
             ),
         )
@@ -1130,7 +1129,7 @@ def _evaluate_profile(profile: Profile, asset: Any, result: Any) -> dict[str, An
     target_rests = tuple(
         _matrix_rows(bone.matrix_local) for bone in armature.data.bones
     )
-    reference_world = _object_matrix(model.records[0])
+    reference_world = _object_matrix()
     world_basis = oracle.transpose(oracle.multiply(reference_world, PREVIEW_BASIS))
     residuals = Residuals(profile.bone_count, profile.vertex_count)
     observed_keys: set[tuple[int, int]] = set()
@@ -1192,7 +1191,7 @@ def _evaluate_profile(profile: Profile, asset: Any, result: Any) -> dict[str, An
             evaluated = obj.evaluated_get(depsgraph)
             _matrix_difference(
                 evaluated.matrix_world,
-                _object_matrix(record),
+                _object_matrix(),
                 "object-transform-invariant",
             )
             mesh = evaluated.to_mesh()

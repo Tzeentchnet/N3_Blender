@@ -115,9 +115,9 @@ def _sample_deformation(
     animation = asset.animation
     source_poses = deformation.source_pose(animation, clip_index, frame)
     basis_inverse = deformation.inverse(_DEFORMATION_BASIS)
-    source_object = (*asset.model.records[0].transform, (0.0, 0.0, 0.0, 1.0))
-    expected_object = deformation.multiply(
-        deformation.multiply(_DEFORMATION_BASIS, source_object), basis_inverse
+    # Record transforms are metadata, so nothing may move off the origin.
+    expected_object = tuple(
+        tuple(float(row == column) for column in range(4)) for row in range(4)
     )
     _assert_matrix_close(
         evaluated_armature.matrix_world,
@@ -593,10 +593,7 @@ def main() -> None:
             compact_path,
             load_textures=False,
         )
-        assert any(
-            "no verified transform" in warning
-            for warning in compact_result.warnings
-        )
+        assert "n3.record.source_transform" not in compact_result.objects[0]
         assert not compact_result.objects[0]["n3.record.has_transform"]
         assert compact_result.objects[0]["n3.record.header_size"] == 0x18
 

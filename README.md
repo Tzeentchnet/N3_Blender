@@ -115,8 +115,8 @@ The character importer defaults to three representative Actions. Choose
 selected and all-source-clip Actions use stable names such as
 `<candidate> Clip_000`. Representative Actions include metric-selected
 candidate-role labels. Neither naming mode provides recovered game names.
-Representative mode needs at least three clips and a match for each role. If
-an import reports that no preview candidate was found, choose another mode.
+Representative mode needs at least three clips and a match for each role.
+Otherwise it warns and imports the first three source clips instead.
 
 The detached attachment importer is a diagnostic workflow. It requires an
 explicit resource/texture pair and occurrence selection, creates an unparented

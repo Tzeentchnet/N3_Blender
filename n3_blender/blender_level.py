@@ -208,6 +208,10 @@ def import_level_package(
         scale=scale,
         link_to_context=False,
     )
+    # The library collection has no users, so Blender drops it on save.
+    for key, value in static_result.collection.items():
+        if key.startswith(("n3.package.", "n3.resource.")):
+            root[key] = value
     placements_collection = bpy.data.collections.new(
         f"{name} Prop Placements"
     )

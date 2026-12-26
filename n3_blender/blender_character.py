@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-from array import array
 from bisect import bisect_right
 from dataclasses import dataclass
 import json
-import math
 from pathlib import Path
 from typing import Protocol
 
 import bpy
-from mathutils import Matrix, Quaternion, Vector
+from mathutils import Matrix, Quaternion
 
 from .animation import (
     AnimationBone,
@@ -21,8 +19,8 @@ from .animation import (
 )
 from .blender_import import (
     _GAME_TO_BLENDER,
-    _convert_transform,
     _create_mesh_object,
+    _texture_role,
     create_texture_image,
     rollback_on_error,
 )
@@ -39,9 +37,19 @@ from .skin import SkinParameter, SkinPass
 from .texture import TextureImage
 
 
-CHARACTER_BLENDER_PROFILE = "n3.character.blender-v1"
+CHARACTER_BLENDER_PROFILE = "n3.character.blender-v2"
 MATERIAL_PREVIEW_PROFILE = "principled-evidence-v1"
-ACTION_PREVIEW_PROFILE = "source-frames-v4"
+ACTION_PREVIEW_PROFILE = "source-frames-v5"
+# Source bones run along their local +X axis; Blender bones run along +Y.
+# This axis permutation keeps the source rest orientation recoverable exactly.
+_SOURCE_BONE_TO_BLENDER = Matrix(
+    (
+        (0.0, 1.0, 0.0, 0.0),
+        (-1.0, 0.0, 0.0, 0.0),
+        (0.0, 0.0, 1.0, 0.0),
+        (0.0, 0.0, 0.0, 1.0),
+    )
+)
 ANIMATION_IMPORT_MODES = {
     "NONE",
     "REPRESENTATIVE",
@@ -82,17 +90,6 @@ def _parameter(
         ),
         None,
     )
-
-
-def _texture_role(reference: str) -> str:
-    stem = Path(reference).stem.casefold()
-    if stem.startswith("cubemap"):
-        return "environment"
-    if stem.endswith("_normal") or stem.endswith("_n"):
-        return "normal"
-    if stem.endswith("_spec") or stem.endswith("_spe"):
-        return "specular"
-    return "base-color"
 
 
 def _texture_lookup(
@@ -368,10 +365,6 @@ def _create_armature(
         armature_data,
     )
     collection.objects.link(armature)
-    armature.matrix_world = _convert_transform(
-        asset.model.records[0],
-        scale,
-    )
     rest_matrices = tuple(
         _source_matrix_to_blender(bone.rest_matrix, scale)
         for bone in asset.animation.bones
@@ -396,8 +389,9 @@ def _create_armature(
             strict=True,
         ):
             edit_bone = armature_data.edit_bones.new(bone.name)
-            edit_bone.matrix = rest_matrix
-            edit_bone.length = length
+            # A zero-length bone cannot store a direction, so size it first.
+            edit_bone.tail = (0.0, length, 0.0)
+            edit_bone.matrix = rest_matrix @ _SOURCE_BONE_TO_BLENDER
             edit_bones[bone.index] = edit_bone
         for bone in asset.animation.bones:
             if bone.parent_index is not None:
@@ -457,6 +451,8 @@ def _add_skinning(
                     weight,
                     "REPLACE",
                 )
+    obj.parent = armature
+    obj.matrix_parent_inverse = armature.matrix_world.inverted()
     modifier = obj.modifiers.new("N3 Armature", "ARMATURE")
     modifier.object = armature
     modifier.use_vertex_groups = True
@@ -783,7 +779,11 @@ def _create_action(
             pose_bone = armature.pose.bones[bone.name]
             locations, rotations, scales = samples_by_bone[bone.name]
             locations.append(tuple(pose_bone.location))
-            rotations.append(tuple(pose_bone.rotation_quaternion))
+            rotation = pose_bone.rotation_quaternion.copy()
+            if rotations:
+                # q and -q are one pose; opposite signs would spin subframes.
+                rotation.make_compatible(Quaternion(rotations[-1]))
+            rotations.append(tuple(rotation))
             scales.append(tuple(pose_bone.scale))
     for bone in asset.animation.bones:
         pose_bone = armature.pose.bones[bone.name]
@@ -856,33 +856,22 @@ def import_character_package(
         "reflection remains metadata"
         for reference in asset.candidate.optional_unresolved_textures
     )
-    reference_transform = asset.model.records[0].transform
-    if any(
-        max(
-            abs(value - expected)
-            for row, expected_row in zip(
-                record.transform,
-                reference_transform,
-                strict=True,
-            )
-            for value, expected in zip(row, expected_row, strict=True)
-        )
-        > 1e-5
-        for record in asset.model.records[1:]
-    ):
-        raise N3FormatError(
-            f"{asset.candidate.name}: mesh records do not share one "
-            "character transform"
-        )
-
     # Resolve the clips first so a bad selection fails before anything is built.
     representatives: tuple[RepresentativeClip, ...] = ()
     clip_indices: tuple[int, ...] = ()
     if mode == "REPRESENTATIVE":
         if representative_clip_indices is None:
-            representatives = select_representative_clips(
-                asset.animation
-            )
+            try:
+                representatives = select_representative_clips(
+                    asset.animation
+                )
+            except N3FormatError as error:
+                mode = "SELECTED"
+                clip_indices = tuple(range(min(3, len(asset.animation.clips))))
+                warnings.append(
+                    f"{error}; imported the first {len(clip_indices)} source "
+                    "clips instead"
+                )
         else:
             if (
                 len(set(representative_clip_indices)) != 3
@@ -1032,11 +1021,14 @@ def import_character_package(
 
     if actions:
         armature.animation_data.action = actions[0]
-        context.scene.frame_start = 1
-        context.scene.frame_end = int(
-            actions[0]["n3.animation.frame_count"]
+        # Only extend the range: the scene may already hold the user's work.
+        scene = context.scene
+        scene.frame_start = min(scene.frame_start, 1)
+        scene.frame_end = max(
+            scene.frame_end,
+            int(actions[0]["n3.animation.frame_count"]),
         )
-        context.scene.frame_set(1)
+        scene.frame_set(scene.frame_current)
 
     return CharacterImportResult(
         collection=collection,

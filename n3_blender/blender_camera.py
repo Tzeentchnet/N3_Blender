@@ -50,10 +50,11 @@ def _set_member_metadata(
     packaged: PackagedCamera,
     *,
     scale: float,
+    opaque: tuple[str, str],
     include_opaque_manifest: bool = False,
 ) -> None:
     camera = packaged.camera
-    opaque_manifest, opaque_manifest_sha256 = _opaque_manifest(camera)
+    opaque_manifest, opaque_manifest_sha256 = opaque
     data_block["n3.camera.blender_profile"] = CAMERA_BLENDER_PROFILE
     data_block["n3.camera.format_profile"] = camera.format_profile
     data_block["n3.camera.category_counts"] = camera.category_counts
@@ -100,6 +101,7 @@ def _create_state_camera(
     state_index: int,
     *,
     scale: float,
+    opaque: tuple[str, str],
 ) -> tuple[bpy.types.Object, bpy.types.Camera]:
     state = packaged.camera.states[state_index]
     member_stem = Path(packaged.entry.name).stem
@@ -129,7 +131,9 @@ def _create_state_camera(
     obj.hide_render = True
 
     for data_block in (obj, camera_data):
-        _set_member_metadata(data_block, packaged, scale=scale)
+        _set_member_metadata(
+            data_block, packaged, scale=scale, opaque=opaque
+        )
         data_block["n3.camera.state_index"] = state.index
         data_block["n3.camera.state_offset"] = state.offset
         data_block["n3.camera.run_index"] = state.run_index
@@ -215,10 +219,12 @@ def import_camera_asset(
         )
         collection.children.link(member_collection)
         member_collection.hide_render = True
+        opaque = _opaque_manifest(packaged.camera)
         _set_member_metadata(
             member_collection,
             packaged,
             scale=scale,
+            opaque=opaque,
             include_opaque_manifest=True,
         )
         member_collections.append(member_collection)
@@ -228,6 +234,7 @@ def import_camera_asset(
                 packaged,
                 state_index,
                 scale=scale,
+                opaque=opaque,
             )
             objects.append(obj)
             cameras.append(camera_data)

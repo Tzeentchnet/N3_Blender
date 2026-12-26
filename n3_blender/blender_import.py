@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import wraps
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import struct
 from typing import TypeVar
 import zlib
@@ -104,20 +104,6 @@ def _convert_normal(
     return x, -z, y
 
 
-def _convert_transform(record: MeshRecord, scale: float) -> Matrix:
-    game_matrix = Matrix(
-        (
-            record.transform[0],
-            record.transform[1],
-            record.transform[2],
-            (0.0, 0.0, 0.0, 1.0),
-        )
-    )
-    converted = _GAME_TO_BLENDER @ game_matrix @ _GAME_TO_BLENDER.inverted()
-    converted.translation *= scale
-    return converted
-
-
 def _texture_candidates(folder: Path) -> _TextureCandidates:
     grouped: dict[str, list[Path]] = {}
     children = sorted(
@@ -141,13 +127,24 @@ def _texture_candidates(folder: Path) -> _TextureCandidates:
     )
 
 
+def _texture_role(reference: str) -> str:
+    stem = PureWindowsPath(reference).stem.casefold()
+    if stem.startswith("cubemap"):
+        return "environment"
+    if stem.endswith(("_normal", "_n")):
+        return "normal"
+    if stem.endswith(("_spec", "_spe")):
+        return "specular"
+    return "base-color"
+
+
 def _diffuse_reference(material: MaterialRecord) -> str | None:
-    rejected = ("_spe", "_spec", "_mask", "_normal", "_n", "cubemap")
     for texture in material.textures:
-        stem = Path(texture).stem.casefold()
-        if not any(token in stem for token in rejected):
+        if _texture_role(texture) == "base-color" and not PureWindowsPath(
+            texture
+        ).stem.casefold().endswith("_mask"):
             return texture
-    return material.textures[0] if material.textures else None
+    return None
 
 
 def _png_chunk(kind: bytes, payload: bytes) -> bytes:
@@ -266,6 +263,11 @@ def _create_material(
 
     reference = _diffuse_reference(source)
     if reference is None:
+        if source.textures:
+            warnings.append(
+                f"{source.name or 'Material'}: no base-color texture among "
+                f"{', '.join(source.textures)}; references remain metadata"
+            )
         return material
     texture_key = Path(reference).stem.casefold()
     ambiguous = texture_files.ambiguous.get(texture_key)
@@ -344,7 +346,12 @@ def _create_mesh_object(
     if material is not None:
         mesh.materials.append(material)
     obj = bpy.data.objects.new(record.name, mesh)
-    obj.matrix_world = _convert_transform(record, scale)
+    if record.has_transform:
+        # Kept as evidence only: the game's own prop collision extents match
+        # the untransformed vertices, so applying this distorts the model.
+        obj["n3.record.source_transform"] = json.dumps(
+            record.transform, separators=(",", ":")
+        )
     collection.objects.link(obj)
     return obj
 
@@ -444,11 +451,6 @@ def import_bm(
             ],
             separators=(",", ":"),
         )
-        if not record.has_transform:
-            warnings.append(
-                f"{record.name}: compact record has no verified transform; "
-                "identity was used for preview"
-            )
         if record.stream_trailers:
             warnings.append(
                 f"{record.name}: retained unresolved position-stream "
