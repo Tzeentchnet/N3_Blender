@@ -74,8 +74,9 @@ The initial snapshot comparison used recomp commit
 `62ebd5c139ff9bd169dd3b8eca7c9cd5bb5c0a16`; release provenance requires
 separately pinned inputs. The 19 November 2026
 [hosted push run 44497340271](https://github.com/Tzeentchnet/N3_Blender/actions/runs/44497340271)
-for add-on commit `f3aebc8cd2a150d8215d2b3704d2deb225291f8e` passed on
-`ubuntu-24.04` and `windows-2022`. Each Python 3.13 job reported 456 tests,
+for add-on commit `08201aeca8dc3c8985ef09355ac88beeed0e5305` passed on
+`ubuntu-24.04` and `windows-2022`. The run shows an older ID for that commit,
+from before a history cleanup on 25 December 2026. Each Python 3.13 job reported 456 tests,
 with seven skipped on Ubuntu and two on Windows; no artifacts were uploaded.
 It covers that commit only, not later changes, Blender, or the private corpus.
 On 19 November, local runs under system Python 3.12.10 and Blender's bundled
